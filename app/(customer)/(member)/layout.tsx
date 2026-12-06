@@ -2,17 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { NavTabs } from "@/components/ui/tabs";
+import { CustomerShell } from "@/components/layout/customer-shell";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getAccessToken, UNAUTHORIZED_REDIRECT } from "@/lib/api";
 import { PREVIEW_MODE } from "@/lib/preview";
-
-// Tab member hanya untuk customer.
-// Role lain (super_admin, organizer, gate_staff) tidak butuh.
-const MEMBER_TABS = [
-  { href: "/tickets", label: "Tiket Saya" },
-  { href: "/orders", label: "Riwayat Transaksi" },
-];
 
 export default function MemberLayout({
   children,
@@ -40,12 +33,9 @@ export default function MemberLayout({
 
   if (!PREVIEW_MODE && (isLoading || !user)) return null;
 
-  const showMemberTabs = user?.role === "customer";
-
   return (
-    <div className="page-container py-6">
-      {showMemberTabs && <NavTabs items={MEMBER_TABS} />}
-      <div className={showMemberTabs ? "mt-6" : undefined}>{children}</div>
-    </div>
+    <CustomerShell>
+      <div className="page-container py-6">{children}</div>
+    </CustomerShell>
   );
 }

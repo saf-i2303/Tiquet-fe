@@ -13,14 +13,11 @@ import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { routes } from "@/config/routes";
+import { getApiErrorMessage } from "@/lib/api";
 import { refundStatusFilters } from "@/lib/constants";
 import { formatDateTime } from "@/lib/utils";
 import { getRefundStats, getRefunds } from "@/services/refund.service";
 
-/**
- * Stub halaman Refund Management (plan.md 4A Super Admin).
- * Data masih berasal dari fixture development; integrasi API menyusul.
- */
 export default function AdminRefundsPage({
   searchParams,
 }: {
@@ -40,17 +37,17 @@ export default function AdminRefundsPage({
 
   useEffect(() => {
     let active = true;
-    Promise.all([getRefunds(), getRefundStats()])
+    Promise.all([getRefunds({ status, limit: 100 }), getRefundStats()])
       .then(([nextRefunds, nextStats]) => {
         if (!active) return;
         setRefunds(nextRefunds);
         setStats(nextStats);
         setErrorMsg("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
         setRefunds([]);
-        setErrorMsg("Gagal memuat data admin");
+        setErrorMsg(getApiErrorMessage(error, "Gagal memuat data refund"));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -58,9 +55,9 @@ export default function AdminRefundsPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [status]);
 
-  const filtered = status ? refunds.filter((refund) => refund.status === status) : refunds;
+  const filtered = refunds;
 
   return (
     <main>

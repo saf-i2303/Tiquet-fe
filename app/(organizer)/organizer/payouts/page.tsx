@@ -19,8 +19,9 @@ import { formatDate } from "@/lib/utils";
 import {
   getOrganizer,
   getOrganizerPayouts,
+  type OrganizerPayoutRecord,
 } from "@/services/organizerServices";
-import type { Organizer, OrganizerPayout } from "@/types/organizer";
+import type { Organizer } from "@/types/organizer";
 
 export default function OrganizerPayoutsPage({
   searchParams,
@@ -30,7 +31,7 @@ export default function OrganizerPayoutsPage({
   const { requested, error } = use(searchParams);
   const { user, isLoading } = useAuth();
   const [organizer, setOrganizer] = useState<Organizer | undefined>();
-  const [payouts, setPayouts] = useState<OrganizerPayout[]>([]);
+  const [payouts, setPayouts] = useState<OrganizerPayoutRecord[]>([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
 
   useEffect(() => {

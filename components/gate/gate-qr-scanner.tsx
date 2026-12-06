@@ -1,20 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Html5Qrcode } from "html5-qrcode";
 import { Camera, RefreshCcw, ScanLine, ShieldAlert } from "lucide-react";
-import { useAuth } from "@/components/providers/auth-provider";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
+import { Field, Input } from "@/components/ui/input";
+import { getApiErrorMessage } from "@/lib/api";
 import { ticketStatusMeta, type Tone } from "@/lib/constants";
 import { formatDateTime } from "@/lib/utils";
 import {
-  DEMO_SCAN_TOKENS,
-  mockVerifyTicketScan,
-  recordLocalCheckIn,
+  checkInByCode,
+  getGateEvents,
+  scanTicketQr,
+  type GateEvent,
   type TicketScanVerification,
 } from "@/services/checkin.service";
 
@@ -77,25 +79,48 @@ function formatScanTime(): string {
 export function GateQrScanner() {
   const reactId = useId();
   const scannerRegionId = `gate-qr-scanner-${reactId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const { user } = useAuth();
 
+  const [events, setEvents] = useState<GateEvent[]>([]);
+  const [eventId, setEventId] = useState("");
   const [phase, setPhase] = useState<ScanPhase>("starting");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [restartKey, setRestartKey] = useState(0);
 
-  /** Mencegah satu QR diproses dua kali oleh callback scan yang berulang. */
   const handledRef = useRef(false);
   const stopScannerRef = useRef<() => Promise<void>>(async () => {});
   const onScanRef = useRef<
     (rawValue: string, stopScanner: () => Promise<void>) => void
   >(() => {});
 
-  const handleDecoded = useCallback(
-    async (rawValue: string, stopScanner: () => Promise<void>) => {
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const data = await getGateEvents();
+        if (!active) return;
+        setEvents(data);
+        setEventId((current) =>
+          data.some((event) => event.id === current) ? current : (data[0]?.id ?? ""),
+        );
+      } catch (error) {
+        if (active) setVerificationError(getApiErrorMessage(error, "Gagal memuat event gate."));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const verifyTicket = useCallback(
+    async (rawValue: string, method: "qr" | "code") => {
       const token = rawValue.trim();
       if (!token) return;
+      if (!eventId) {
+        setVerificationError("Pilih event gate terlebih dahulu.");
+        return;
+      }
 
       const scannedAt = formatScanTime();
       setScanResult({ rawValue: token, scannedAt });
@@ -103,19 +128,11 @@ export function GateQrScanner() {
       setVerificationError(null);
       setPhase("verifying");
 
-      // Lepaskan kamera lebih dulu sebelum menunggu hasil verifikasi.
-      await stopScanner();
-
       try {
-        // PLACEHOLDER: ganti ke endpoint check-in backend saat tersedia.
-        const verification = await mockVerifyTicketScan(token);
-        // Simpan ke riwayat lokal agar dashboard gate staff bisa menampilkannya.
-        recordLocalCheckIn(
-          token,
-          verification,
-          user?.name ?? "Gate Staff",
-          user?.id,
-        );
+        const verification =
+          method === "code"
+            ? await checkInByCode(eventId, token)
+            : await scanTicketQr(eventId, token);
         setScanResult((current) => ({
           rawValue: token,
           scannedAt: current?.scannedAt ?? scannedAt,
@@ -124,12 +141,30 @@ export function GateQrScanner() {
         setPhase("done");
       } catch (error) {
         setVerificationError(
-          error instanceof Error ? error.message : "Gagal memverifikasi tiket.",
+          getApiErrorMessage(
+            error,
+            method === "code" ? "Gagal check-in dengan kode tiket." : "Gagal memverifikasi tiket.",
+          ),
         );
         setPhase("done");
       }
     },
-    [user],
+    [eventId],
+  );
+
+  const handleDecoded = useCallback(
+    async (rawValue: string, stopScanner: () => Promise<void>) => {
+      const token = rawValue.trim();
+      if (!token) return;
+      setScanResult({ rawValue: token, scannedAt: formatScanTime() });
+      setCameraError(null);
+      setVerificationError(null);
+      setPhase("verifying");
+
+      await stopScanner();
+      await verifyTicket(token, "qr");
+    },
+    [verifyTicket],
   );
 
   useEffect(() => {
@@ -137,7 +172,6 @@ export function GateQrScanner() {
     let activeScanner: Html5Qrcode | null = null;
     let stopInFlight: Promise<void> | null = null;
 
-    /** stop()/clear() aman dipanggil berulang (reset, unmount, atau scan sukses). */
     const dispose = (): Promise<void> => {
       disposed = true;
       const instance = activeScanner;
@@ -146,7 +180,6 @@ export function GateQrScanner() {
       if (!stopInFlight) {
         stopInFlight = (async () => {
           try {
-            // Bisa gagal bila scanner belum selesai start; diabaikan dengan aman.
             await instance.stop();
           } catch {
             // Kamera sudah berhenti atau sedang dalam transisi start.
@@ -169,7 +202,6 @@ export function GateQrScanner() {
     };
 
     const startScanner = async () => {
-      // Cek browser dilakukan setelah mount, bukan di synchronous effect body.
       await Promise.resolve();
       if (disposed) return;
 
@@ -181,14 +213,11 @@ export function GateQrScanner() {
       }
 
       try {
-        // Import dinamis: html5-qrcode hanya boleh jalan di browser.
         const { Html5Qrcode } = await import("html5-qrcode");
         if (disposed) return;
 
         activeScanner = new Html5Qrcode(scannerRegionId, { verbose: false });
         await activeScanner.start(
-          // Prioritas kamera belakang; string facingMode = constraint "ideal",
-          // sehingga tetap jalan di perangkat satu kamera.
           { facingMode: "environment" },
           {
             fps: 10,
@@ -238,21 +267,36 @@ export function GateQrScanner() {
     setRestartKey((value) => value + 1);
   };
 
-  const handleDemoToken = (token: string) => {
-    if (phase === "verifying") return;
-    handledRef.current = true;
-    void handleDecoded(token, () => stopScannerRef.current());
-  };
+  async function handleManualCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const code = formData.get("code")?.toString().trim() ?? "";
+    if (!code) return;
+    if (!eventId) {
+      setVerificationError("Pilih event gate terlebih dahulu.");
+      return;
+    }
+
+    setPhase("verifying");
+    setVerificationError(null);
+    await stopScannerRef.current();
+    await verifyTicket(code, "code");
+  }
 
   const result = scanResult?.verification?.result;
   const resultTone: Tone =
-    result === "valid" ? "green" : result === "duplicate" ? "amber" : result === "invalid" ? "red" : "blue";
+    result === "valid" ? "green" : result === "duplicate" ? "amber" : "red";
 
   const phaseMeta: { label: string; tone: Tone } = (() => {
     if (phase === "verifying") return { label: "Memverifikasi", tone: "amber" };
     if (phase === "done" && result) {
       return {
-        label: result === "valid" ? "Tiket valid" : result === "duplicate" ? "Duplikat" : "Tidak valid",
+        label:
+          result === "valid"
+            ? "Tiket valid"
+            : result === "duplicate"
+              ? "Duplikat"
+              : "Tidak valid",
         tone: resultTone,
       };
     }
@@ -273,21 +317,32 @@ export function GateQrScanner() {
             </span>
           }
           description="Arahkan QR tiket ke area kamera. Scanner akan membaca otomatis dengan kamera belakang."
-          action={
-            <Badge tone={phaseMeta.tone}>{phaseMeta.label}</Badge>
-          }
+          action={<Badge tone={phaseMeta.tone}>{phaseMeta.label}</Badge>}
         />
+
+        <div className="mt-4">
+          <Field label="Event gate">
+            <select
+              value={eventId}
+              onChange={(event) => setEventId(event.target.value)}
+              className="h-10 w-full rounded-control border border-line bg-surface px-3 text-sm text-navy-900"
+            >
+              <option value="">Pilih event</option>
+              {events.map((event) => (
+                <option key={event.id} value={event.id}>
+                  {event.title}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
 
         <div className="mt-4 overflow-hidden rounded-card border border-line bg-navy-950">
           <div className="relative mx-auto aspect-square max-h-[480px] w-full">
-            {/* html5-qrcode menyuntikkan <video> ke elemen ini; tidak ada prop
-                facingMode pada <video> buatan React. */}
             <div id={scannerRegionId} className="absolute inset-0 h-full w-full" />
-
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
               <div className="h-52 w-52 rounded-card border-2 border-gold-400/90 shadow-[0_0_0_9999px_rgba(2,6,23,0.28)] sm:h-64 sm:w-64" />
             </div>
-
             {showCameraBlocked ? (
               <div className="absolute inset-0 z-20 flex items-center justify-center p-6 text-center">
                 <div className="max-w-md space-y-3">
@@ -316,16 +371,14 @@ export function GateQrScanner() {
               <ScanLine className="h-4 w-4 text-navy-600" /> Hasil scan
             </span>
           }
-          description="QR terbaca -> verifikasi tiket -> status check-in muncul di sini."
+          description="QR terbaca -> verifikasi ke backend -> status check-in muncul di sini."
         />
 
         <div className="mt-4 space-y-4">
-          {cameraError && !showCameraBlocked ? (
-            <Alert tone="danger">{cameraError}</Alert>
-          ) : null}
+          {cameraError && !showCameraBlocked ? <Alert tone="danger">{cameraError}</Alert> : null}
           {verificationError ? <Alert tone="danger">{verificationError}</Alert> : null}
           {phase === "verifying" ? (
-            <Alert tone="info">Memverifikasi tiket ke data check-in...</Alert>
+            <Alert tone="info">Memverifikasi tiket ke backend...</Alert>
           ) : null}
 
           {scanResult ? (
@@ -334,7 +387,11 @@ export function GateQrScanner() {
                 <p className="text-sm font-semibold text-navy-900">Hasil verifikasi</p>
                 {result ? (
                   <Badge tone={resultTone}>
-                    {result === "valid" ? "Valid" : result === "duplicate" ? "Duplikat" : "Tidak valid"}
+                    {result === "valid"
+                      ? "Valid"
+                      : result === "duplicate"
+                        ? "Duplikat"
+                        : "Tidak valid"}
                   </Badge>
                 ) : (
                   <Badge tone="blue">Memverifikasi</Badge>
@@ -353,21 +410,15 @@ export function GateQrScanner() {
                   {scanResult.verification.ticket ? (
                     <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                       <div className="min-w-0">
-                        <dt className="text-xs text-muted">Event</dt>
+                        <dt className="text-xs text-muted">Kode tiket</dt>
                         <dd className="font-semibold text-navy-900">
-                          {scanResult.verification.ticket.eventTitle}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-xs text-muted">Pemegang tiket</dt>
-                        <dd className="truncate font-semibold text-navy-900">
-                          {scanResult.verification.ticket.holderName}
+                          {scanResult.verification.ticket.code}
                         </dd>
                       </div>
                       <div className="min-w-0">
                         <dt className="text-xs text-muted">Jenis tiket</dt>
                         <dd className="text-navy-900">
-                          {scanResult.verification.ticket.ticketTypeName}
+                          {scanResult.verification.ticket.ticketName}
                         </dd>
                       </div>
                       <div className="min-w-0">
@@ -380,16 +431,11 @@ export function GateQrScanner() {
                         </dd>
                       </div>
                       <div className="min-w-0">
-                        <dt className="text-xs text-muted">Gate</dt>
-                        <dd className="text-navy-900">{scanResult.verification.gate}</dd>
-                      </div>
-                      <div className="min-w-0">
                         <dt className="text-xs text-muted">Waktu check-in</dt>
                         <dd className="text-navy-900">
-                          {formatDateTime(
-                            scanResult.verification.ticket.checkedInAt ??
-                              scanResult.verification.at,
-                          )}
+                          {scanResult.verification.ticket.usedAt
+                            ? formatDateTime(scanResult.verification.ticket.usedAt)
+                            : formatDateTime(scanResult.verification.at)}
                         </dd>
                       </div>
                     </dl>
@@ -405,46 +451,25 @@ export function GateQrScanner() {
             </div>
           )}
 
-          <div className="rounded-control border border-line bg-slate-50 p-3">
-            <p className="text-xs font-semibold text-navy-900">Coba tanpa kamera (mock)</p>
+          <form onSubmit={handleManualCode} className="rounded-control border border-line bg-slate-50 p-3">
+            <p className="text-xs font-semibold text-navy-900">Check-in manual</p>
             <p className="mt-1 text-xs text-muted">
-              Endpoint check-in belum tersedia; token contoh memakai fungsi verifikasi yang sama.
+              Masukkan kode tiket jika QR tidak dapat dipindai.
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={phase === "verifying"}
-                onClick={() => handleDemoToken(DEMO_SCAN_TOKENS.valid)}
-              >
-                Token valid
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={phase === "verifying"}
-                onClick={() => handleDemoToken(DEMO_SCAN_TOKENS.duplicate)}
-              >
-                Token duplikat
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={phase === "verifying"}
-                onClick={() => handleDemoToken(DEMO_SCAN_TOKENS.invalid)}
-              >
-                Token invalid
+            <div className="mt-2 flex gap-2">
+              <Input name="code" placeholder="Kode tiket" className="flex-1" />
+              <Button type="submit" size="sm" disabled={phase === "verifying" || !eventId}>
+                Cek
               </Button>
             </div>
-          </div>
+            <Field className="sr-only" label="Event">
+              <input type="hidden" name="eventId" value={eventId} />
+            </Field>
+          </form>
 
           <Alert tone="info">
             Scanner memakai <span className="font-semibold">html5-qrcode</span> dengan prioritas
-            kamera belakang (<span className="font-mono">facingMode: environment</span>). Kamera
-            dihentikan otomatis setelah QR terbaca dan saat komponen dilepas.
+            kamera belakang. Kamera dihentikan otomatis setelah QR terbaca.
           </Alert>
         </div>
       </Card>

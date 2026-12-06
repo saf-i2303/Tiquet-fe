@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Script from "next/script";
 import { useParams, useRouter } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -14,21 +15,55 @@ import { DetailHeader } from "@/components/ui/detail-header";
 import { Price } from "@/components/ui/price";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { useAuth } from "@/components/providers/auth-provider";
-import { getUserFromStorage } from "@/lib/api";
+import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
 import { orderStatusMeta } from "@/lib/constants";
 import { requireOwnedOrder } from "@/lib/ownership";
 import { PREVIEW_MODE, previewSession } from "@/lib/preview";
-import { formatDate, formatDateTime, formatRupiah } from "@/lib/utils";
-import { getOrderById, payOrder } from "@/services/order.service";
-import { getPaymentMethods } from "@/services/payment.service";
+import { formatDate, formatDateTime } from "@/lib/utils";
+import { getOrderById } from "@/services/order.service";
+import { initiatePayment } from "@/services/payment.service";
 import type { Order } from "@/types/order";
-import type { PaymentMethod } from "@/types/payment";
 
-const groupLabel: Record<string, string> = {
-  bank: "Transfer bank / Virtual Account",
-  ewallet: "E-Wallet",
-  card: "Kartu kredit / debit",
-};
+interface MidtransResult {
+  transaction_status?: string;
+  [key: string]: unknown;
+}
+
+interface MidtransError {
+  message?: string;
+  [key: string]: unknown;
+}
+
+declare global {
+  interface Window {
+    snap?: {
+      pay(
+        token: string,
+        options: {
+          onSuccess?: (result?: MidtransResult) => void;
+          onPending?: (result?: MidtransResult) => void;
+          onError?: (result?: MidtransError) => void;
+          onClose?: () => void;
+        },
+      ): void;
+    };
+  }
+}
+
+const MIDTRANS_CLIENT_KEY = process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY;
+const SNAP_SCRIPT_URL =
+  process.env.NEXT_PUBLIC_MIDTRANS_ENV === "production"
+    ? "https://app.midtrans.com/snap/snap.js"
+    : "https://app.sandbox.midtrans.com/snap/snap.js";
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -41,8 +76,10 @@ export default function CheckoutPage() {
   );
 
   const [foundOrder, setFoundOrder] = useState<Order | undefined>(undefined);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isPaying, setIsPaying] = useState(false);
+  const [snapReady, setSnapReady] = useState(false);
+  const [snapError, setSnapError] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
@@ -51,16 +88,12 @@ export default function CheckoutPage() {
 
     void (async () => {
       try {
-        const [found, paymentMethods] = await Promise.all([
-          getOrderById(orderId),
-          getPaymentMethods(),
-        ]);
+        const found = await getOrderById(orderId);
         if (!active) return;
         setFoundOrder(found);
-        setMethods(paymentMethods);
         setErrorMsg("");
-      } catch {
-        if (active) setErrorMsg("Gagal memuat data pembayaran");
+      } catch (error) {
+        if (active) setErrorMsg(getApiErrorMessage(error, "Gagal memuat data pembayaran"));
       } finally {
         if (active) setIsLoading(false);
       }
@@ -83,30 +116,93 @@ export default function CheckoutPage() {
 
   const order = requireOwnedOrder(foundOrder, session);
 
-  async function handlePay(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handlePay() {
+    if (isPaying) return;
+    setIsPaying(true);
+    setErrorMsg("");
 
-    const formData = new FormData(event.currentTarget);
-    const methodName = formData.get("methodId")?.toString() ?? "";
-    const result = await payOrder(order.id, methodName);
+    try {
+      const payment = await initiatePayment(order.id);
+      const statusUrl = `/checkout/${order.id}/status`;
 
-    if (!result) {
-      alert("Fitur belum tersedia");
-      return;
+      if (payment.snap_token) {
+        if (!MIDTRANS_CLIENT_KEY) {
+          setErrorMsg(
+            "Midtrans client key belum dikonfigurasi. Set NEXT_PUBLIC_MIDTRANS_CLIENT_KEY lalu build ulang aplikasi.",
+          );
+          setIsPaying(false);
+          return;
+        }
+        if (!snapReady || !window.snap) {
+          setErrorMsg("Midtrans Snap belum siap. Tunggu sebentar lalu coba lagi.");
+          setIsPaying(false);
+          return;
+        }
+
+        window.snap.pay(payment.snap_token, {
+          onSuccess: () => router.push(statusUrl),
+          onPending: () => router.push(statusUrl),
+          onError: (result) => {
+            setErrorMsg(result?.message ?? "Pembayaran Midtrans gagal. Silakan coba lagi.");
+            setIsPaying(false);
+          },
+          onClose: () => {
+            setIsPaying(false);
+            setErrorMsg("Pembayaran ditutup sebelum selesai. Silakan coba lagi.");
+          },
+        });
+        return;
+      }
+
+      if (payment.redirect_url) {
+        if (!isHttpUrl(payment.redirect_url)) {
+          setErrorMsg("URL pembayaran dari backend tidak valid.");
+          setIsPaying(false);
+          return;
+        }
+        window.location.assign(payment.redirect_url);
+        return;
+      }
+
+      setErrorMsg(
+        "Backend tidak mengembalikan snap_token maupun redirect_url. Hubungi support untuk melanjutkan pembayaran.",
+      );
+      setIsPaying(false);
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, "Gagal memulai pembayaran."));
+      setIsPaying(false);
     }
-    router.push(`/checkout/${order.id}/status`);
   }
 
-  const groups = ["bank", "ewallet", "card"].filter((group) =>
-    methods.some((method) => method.group === group),
-  );
   const canPay = order.status === "pending";
 
   return (
     <main>
+      <Script
+        id="midtrans-snap"
+        src={SNAP_SCRIPT_URL}
+        strategy="afterInteractive"
+        data-client-key={MIDTRANS_CLIENT_KEY}
+        onReady={() => {
+          setSnapReady(true);
+          setSnapError("");
+        }}
+        onError={() => {
+          setSnapReady(false);
+          setSnapError(
+            "Gagal memuat Midtrans Snap. Periksa koneksi internet lalu muat ulang halaman.",
+          );
+        }}
+      />
+
       {errorMsg && (
         <Alert tone="danger" className="mb-4">
           {errorMsg}
+        </Alert>
+      )}
+      {snapError && (
+        <Alert tone="danger" className="mb-4">
+          {snapError}
         </Alert>
       )}
 
@@ -150,56 +246,17 @@ export default function CheckoutPage() {
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-          <form onSubmit={handlePay} className="space-y-4">
-            <input type="hidden" name="orderId" value={order.id} />
+          <div className="space-y-4">
             <Card className="p-5">
               <CardHeader
                 title={
                   <span className="flex items-center gap-2">
-                    <CreditCard className="h-4 w-4 text-gold-600" /> Pilih metode pembayaran
+                    <CreditCard className="h-4 w-4 text-gold-600" /> Pembayaran Midtrans Snap
                   </span>
                 }
               />
-
-              <div className="mt-4 space-y-4">
-                {groups.map((group) => (
-                  <div key={group}>
-                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-                      {groupLabel[group]}
-                    </div>
-                    <div className="space-y-2">
-                      {methods
-                        .filter((method) => method.group === group)
-                        .map((method) => (
-                          <label
-                            key={method.id}
-                            className="flex cursor-pointer items-center gap-3 rounded-control border border-line p-3 transition hover:border-navy-900/30 has-checked:border-navy-900 has-checked:bg-canvas"
-                          >
-                            <input
-                              type="radio"
-                              name="methodId"
-                              value={method.id}
-                              defaultChecked={method.id === methods[0]?.id}
-                              className="accent-navy-900"
-                            />
-                            <span className="flex-1 text-sm font-semibold text-navy-900">
-                              {method.name}
-                            </span>
-                            <span className="text-xs text-muted">
-                              {method.fee > 0 ? `+${formatRupiah(method.fee)}` : "Gratis"}
-                            </span>
-                          </label>
-                        ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-
-            <Card className="p-5">
-              <CardHeader title="Instruksi pembayaran" />
               <p className="mt-3 text-sm text-muted">
-                Instruksi lengkap muncul di halaman status setelah kamu menekan tombol bayar.
+                Metode pembayaran dipilih di halaman Midtrans Snap setelah tombol bayar ditekan.
               </p>
               <BenefitList
                 items={["Pembayaran diverifikasi otomatis", "Transaksi terenkripsi"]}
@@ -207,13 +264,13 @@ export default function CheckoutPage() {
               />
             </Card>
 
-            <Button type="submit" size="lg" className="w-full">
-              Bayar Sekarang
+            <Button type="button" size="lg" className="w-full" disabled={isPaying} onClick={handlePay}>
+              {isPaying ? "Menyiapkan pembayaran..." : "Bayar Sekarang"}
             </Button>
             <p className="text-center text-xs text-muted">
               Dengan melanjutkan, kamu menyetujui syarat &amp; ketentuan TiketKu.
             </p>
-          </form>
+          </div>
 
           <Card className="h-fit p-5 lg:sticky lg:top-24">
             <CardHeader title="Ringkasan order" />

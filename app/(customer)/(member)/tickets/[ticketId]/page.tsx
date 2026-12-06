@@ -8,7 +8,7 @@ import { TicketActions } from "@/components/ticket/ticket-actions";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { useAuth } from "@/components/providers/auth-provider";
-import { getUserFromStorage } from "@/lib/api";
+import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
 import { PREVIEW_MODE, previewSession } from "@/lib/preview";
 import { getOrderById } from "@/services/order.service";
 import { getTicketById } from "@/services/ticketServices";
@@ -27,6 +27,7 @@ export default function TicketDetailPage() {
   const [ticket, setTicket] = useState<Ticket | undefined>(undefined);
   const [foundOrder, setFoundOrder] = useState<Order | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     if (!session) return;
@@ -36,11 +37,18 @@ export default function TicketDetailPage() {
       try {
         const ticketData = await getTicketById(ticketId);
         if (!active) return;
-        setTicket(ticketData);
+        setTicket(
+          ticketData
+            ? { ...ticketData, holderName: ticketData.holderName || session.name }
+            : undefined,
+        );
 
         const orderData = ticketData ? await getOrderById(ticketData.orderId) : undefined;
         if (!active) return;
         setFoundOrder(orderData);
+        setErrorMsg("");
+      } catch (error) {
+        if (active) setErrorMsg(getApiErrorMessage(error, "Gagal memuat e-ticket."));
       } finally {
         if (active) setIsLoading(false);
       }
@@ -66,6 +74,11 @@ export default function TicketDetailPage() {
   return (
     <main className="mx-auto w-full max-w-md px-4 py-6 sm:px-6">
       <BackLink href="/tickets" label="Kembali ke tiket saya" />
+      {errorMsg && (
+        <Alert tone="danger" className="mb-4">
+          {errorMsg}
+        </Alert>
+      )}
 
       <ETicket ticket={ticket} />
 

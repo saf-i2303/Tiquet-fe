@@ -4,12 +4,13 @@ import {
   organizerStatusMeta,
   type Tone,
 } from "@/lib/constants";
-import { getAccessToken } from "@/lib/api";
+import { api, getAccessToken, unwrap } from "@/lib/api";
+import type { ApiResponse } from "@/types/api";
 import { PREVIEW_MODE } from "@/lib/preview";
 import { formatDate, formatDateTime, formatRupiah } from "@/lib/utils";
 import { getPlatformStats, getAllEvents, getPendingOrganizers } from "@/services/adminServices";
 import { getCurrentUser, toSessionUser } from "@/services/authServices";
-import { getCheckIns } from "@/services/checkin.service";
+import { getCheckInSummary, getGateEvents } from "@/services/checkin.service";
 import { listOrders } from "@/services/order.service";
 import {
   getOrganizerEvents,
@@ -292,68 +293,70 @@ async function organizerInsights(account: InsightAccount): Promise<ProfileInsigh
   };
 }
 
-async function gateInsights(account: InsightAccount): Promise<ProfileInsights> {
-  const checkIns = await getCheckIns(undefined, account.id).catch(() => []);
-  const today = new Date().toDateString();
-  const valid = checkIns.filter((item) => item.result === "valid").length;
-  const todayCount = checkIns.filter(
-    (item) => new Date(item.at).toDateString() === today,
-  ).length;
-  const needsReview = checkIns.filter((item) => item.result !== "valid").length;
+async function gateInsights(): Promise<ProfileInsights> {
+  const events = await getGateEvents().catch(() => []);
+  const summaries = await Promise.all(
+    events.map(async (event) => ({
+      event,
+      summary: await getCheckInSummary(event.id).catch(() => ({
+        valid: 0,
+        duplicate: 0,
+        invalid: 0,
+        total: 0,
+      })),
+    })),
+  );
+
+  const total = summaries.reduce((count, item) => count + item.summary.total, 0);
+  const checkedIn = summaries.reduce((count, item) => count + item.summary.valid, 0);
+  const needsReview = summaries.reduce(
+    (count, item) => count + item.summary.invalid,
+    0,
+  );
 
   return {
     stats: [
       {
-        label: "Total scan",
-        value: checkIns.length,
-        hint: "Riwayat perangkat ini",
+        label: "Total tiket",
+        value: total,
+        hint: "Event gate aktif",
         tone: "navy",
         icon: "scan",
       },
       {
-        label: "Scan hari ini",
-        value: todayCount,
+        label: "Event gate",
+        value: events.length,
         tone: "blue",
         icon: "today",
       },
       {
         label: "Check-in valid",
-        value: valid,
+        value: checkedIn,
         tone: "gold",
         icon: "valid",
       },
       {
         label: "Perlu tinjau",
         value: needsReview,
-        hint: "Duplikat / tidak valid",
+        hint: "Tiket void / tidak valid",
         tone: "gold",
         icon: "review",
       },
     ],
-    activities: checkIns.slice(0, 5).map((item) => {
-      const result = statusMeta(
-        {
-          valid: { label: "Valid", tone: "green" },
-          duplicate: { label: "Duplikat", tone: "amber" },
-          invalid: { label: "Tidak valid", tone: "red" },
-        },
-        item.result,
-      );
-      return {
-        id: item.id,
-        title: item.holderName,
-        subtitle: item.eventTitle,
-        meta: `${item.gate} · ${formatDateTime(item.at)}`,
-        status: result.label,
-        statusTone: result.tone,
-      };
-    }),
-    activityTitle: "Riwayat scan terbaru",
+    activities: summaries.slice(0, 5).map(({ event, summary }) => ({
+      id: event.id,
+      title: event.title,
+      subtitle: event.venueName ?? "Gate check-in",
+      meta: formatDateTime(event.startAt),
+      status: `${summary.valid}/${summary.total} check-in`,
+      statusTone: "green" as Tone,
+      href: "/scan",
+    })),
+    activityTitle: "Event gate aktif",
     activityHref: "/dashboard",
     activityHrefLabel: "Dashboard scan",
-    notice:
-      "Riwayat scan disimpan di perangkat ini. Backend belum menyediakan endpoint check-in.",
-    source: "local",
+    notice: "Ringkasan gate diambil dari endpoint check-in backend.",
+    source: "backend",
   };
 }
 
@@ -425,12 +428,26 @@ async function adminInsights(): Promise<ProfileInsights> {
   };
 }
 
+/** PUT /api/v1/users/me — hanya nama lengkap yang dapat diubah pengguna. */
+export async function updateCurrentUserProfile(fullName: string): Promise<SessionUser> {
+  const response = await api.put<ApiResponse<{ full_name: string }>>("/users/me", {
+    full_name: fullName,
+  });
+  const data = unwrap(response);
+  return {
+    id: "",
+    name: data?.full_name ?? fullName,
+    email: "",
+    role: "customer",
+  };
+}
+
 /** Ringkasan bawah profil, sudah dinormalisasi agar tampilannya seragam. */
 export async function getProfileInsights(
   role: Role,
   account: InsightAccount | null,
 ): Promise<ProfileInsights> {
-  if (role === "gate_staff") return gateInsights(account ?? {});
+  if (role === "gate_staff") return gateInsights();
 
   if (
     PREVIEW_MODE ||

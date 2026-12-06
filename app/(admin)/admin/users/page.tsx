@@ -1,6 +1,7 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Ban, Check, ShieldCheck, UserCog, Users } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
@@ -13,9 +14,10 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
+import { getApiErrorMessage } from "@/lib/api";
 import { roleFilters, roleMeta, userStatusMeta } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
-import { getUsers } from "@/services/adminServices";
+import { getUsers, updateUserStatus } from "@/services/adminServices";
 
 export default function AdminUsersPage({
   searchParams,
@@ -23,22 +25,24 @@ export default function AdminUsersPage({
   searchParams: Promise<{ role?: string; q?: string; saved?: string }>;
 }) {
   const { role = "", q = "", saved } = use(searchParams);
+  const router = useRouter();
   const [users, setUsers] = useState<Awaited<ReturnType<typeof getUsers>>>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     let active = true;
-    getUsers()
+    getUsers({ role, q })
       .then((data) => {
         if (!active) return;
         setUsers(data);
         setErrorMsg("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
         setUsers([]);
-        setErrorMsg("Gagal memuat data admin");
+        setErrorMsg(getApiErrorMessage(error, "Gagal memuat data pengguna"));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -46,18 +50,25 @@ export default function AdminUsersPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [role, q]);
 
-  const needle = q.trim().toLowerCase();
-  const filtered = users.filter((user) => {
-    const matchRole = !role || user.role === role;
-    const matchQuery =
-      !needle ||
-      user.name.toLowerCase().includes(needle) ||
-      user.email.toLowerCase().includes(needle) ||
-      user.city.toLowerCase().includes(needle);
-    return matchRole && matchQuery;
-  });
+  async function handleStatus(userId: string, nextStatus: "active" | "suspended") {
+    setBusyId(userId);
+    setErrorMsg("");
+    try {
+      const updated = await updateUserStatus(userId, nextStatus);
+      setUsers((current) =>
+        current.map((user) => (user.id === updated.id ? updated : user)),
+      );
+      router.refresh();
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, "Gagal memperbarui status pengguna"));
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  const filtered = users;
 
   const suspended = users.filter((user) => user.status === "suspended").length;
   const organizers = users.filter((user) => user.role === "organizer").length;
@@ -181,14 +192,17 @@ export default function AdminUsersPage({
                         </ButtonLink>
                         {user.role !== "super_admin" && (
                           <form
-                            onSubmit={(event) => {
+                            onSubmit={(event: FormEvent<HTMLFormElement>) => {
                               event.preventDefault();
-                              alert("Fitur belum tersedia");
+                              void handleStatus(
+                                user.id,
+                                user.status === "active" ? "suspended" : "active",
+                              );
                             }}
                           >
-                            <input type="hidden" name="userId" value={user.id} />
                             <Button
                               size="sm"
+                              disabled={busyId === user.id}
                               variant={user.status === "active" ? "danger" : "outline"}
                             >
                               {user.status === "active" ? (

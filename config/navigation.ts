@@ -27,7 +27,12 @@ export const organizerNav: NavItem[] = [
   { href: "/organizer/transactions", label: "Transaksi", icon: "transaction" },
   { href: "/organizer/team", label: "Tim & Petugas", icon: "team" },
   { href: "/organizer/payouts", label: "Pencairan Dana", icon: "payout" },
-  { href: "/organizer/verification", label: "Verifikasi", icon: "verification" },
+  {
+    href: "/organizer/verification",
+    label: "Verifikasi",
+    icon: "verification",
+  },
+  { href: "/organizer/settings", label: "Pengaturan", icon: "settings" },
 ];
 
 export const adminNav: NavItem[] = [

@@ -1,48 +1,92 @@
-import { api, unwrap } from "@/lib/api";
-import type { ApiResponse } from "@/types/api";
-import type { Order } from "@/types/order";
-import type { Ticket } from "@/types/ticket";
+import { api, buildQuery, unwrap, type QueryParams } from "@/lib/api";
+import type { ApiResponse, Paginated } from "@/types/api";
+import type { Ticket, TicketStatus } from "@/types/ticket";
 
-/* ------------------ Ticket milik customer (belum ada endpoint) ----------------- */
+/* --------------------------- Backend wire types -------------------------- */
 
-/**
- * Turunan tiket dari order yang sudah lunas. Tidak memakai data dummy;
- * informasi check-in tidak tersedia sampai backend menyediakan endpoint.
- */
-export function ticketsForOrder(order: Order): Ticket[] {
-  if (order.status !== "paid") return [];
+interface ApiTicket {
+  id: string;
+  code: string;
+  status: string;
+  order_id: string;
+  event_id: string;
+  event_title: string;
+  ticket_name: string;
+  event_start_at?: string | null;
+  event_end_at?: string | null;
+  venue_name?: string | null;
+  venue_city?: string | null;
+  issued_at: string;
+  used_at?: string | null;
+  qr_payload: string;
+}
 
-  let counter = 0;
-  return order.items.flatMap((item) =>
-    Array.from({ length: item.qty }, () => {
-      counter += 1;
-      return {
-        id: `TKT-${order.id}-${counter}`,
-        orderId: order.id,
-        eventId: order.eventId,
-        eventTitle: order.eventTitle,
-        eventDate: order.eventDate,
-        venue: order.venue,
-        city: "",
-        ticketTypeName: item.ticketTypeName,
-        holderName: order.customerName,
-        status: "active" as const,
-        qrToken: `TKTKU-${order.id}-${counter}-${order.eventId.toUpperCase()}`,
-      } satisfies Ticket;
-    }),
+export interface GetCustomerTicketsParams {
+  status?: string;
+  eventId?: string;
+  page?: number;
+  limit?: number;
+}
+
+/** Backend memakai `void`; UI memakai `cancelled`. */
+function toTicketStatus(status: string): TicketStatus {
+  if (status === "used") return "used";
+  if (status === "void" || status === "cancelled") return "cancelled";
+  return "active";
+}
+
+function toTicket(item: ApiTicket): Ticket {
+  return {
+    id: item.id,
+    orderId: item.order_id,
+    eventId: item.event_id,
+    eventTitle: item.event_title,
+    eventDate: item.event_start_at ?? item.issued_at,
+    venue: item.venue_name ?? "",
+    city: item.venue_city ?? "",
+    ticketTypeName: item.ticket_name,
+    holderName: "",
+    status: toTicketStatus(item.status),
+    qrToken: item.qr_payload,
+    checkedInAt: item.used_at ?? undefined,
+  };
+}
+
+/* --------------------------- E-ticket customer --------------------------- */
+
+export async function getTicketsByCustomer(
+  _customerId: string,
+  params: GetCustomerTicketsParams = {},
+): Promise<Ticket[]> {
+  const query: QueryParams = {
+    status: params.status,
+    event_id: params.eventId,
+    page: params.page,
+    limit: params.limit,
+  };
+  const response = await api.get<ApiResponse<Paginated<ApiTicket>>>(
+    `/tickets${buildQuery(query)}`,
   );
+  return (unwrap(response)?.items ?? []).map(toTicket);
 }
 
-export async function getTicketsByCustomer(_customerId: string): Promise<Ticket[]> {
-  return [];
+export async function getTicketById(id: string): Promise<Ticket | undefined> {
+  try {
+    const response = await api.get<ApiResponse<ApiTicket>>(
+      `/tickets/${encodeURIComponent(id)}`,
+    );
+    const data = unwrap(response);
+    return data ? toTicket(data) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-export async function getTicketById(_id: string): Promise<Ticket | undefined> {
-  return undefined;
-}
-
-export async function getTicketsForOrder(_orderId: string): Promise<Ticket[]> {
-  return [];
+export async function getTicketsForOrder(orderId: string): Promise<Ticket[]> {
+  const response = await api.get<ApiResponse<ApiTicket[]>>(
+    `/orders/${encodeURIComponent(orderId)}/tickets`,
+  );
+  return (unwrap(response) ?? []).map(toTicket);
 }
 
 /* --------------------- Endpoint backend: Ticket (publik) ------------------ */

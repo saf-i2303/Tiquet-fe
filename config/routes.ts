@@ -44,6 +44,7 @@ export const routes = {
     transactions: "/organizer/transactions",
     team: "/organizer/team",
     payouts: "/organizer/payouts",
+    settings: "/organizer/settings"
   },
 
   gate: {

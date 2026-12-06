@@ -12,7 +12,7 @@ import type { Role, SessionUser } from "@/types/user";
 const destinations: Record<Role, { profile: string; settings: string }> = {
   customer: {
     profile: accountProfileRoutes.customer,
-    settings: accountProfileRoutes.customer,
+    settings: "/settings",
   },
   organizer: {
     profile: accountProfileRoutes.organizer,

@@ -1,5 +1,6 @@
 import { ApiError, api, getUserFromStorage, unwrap } from "@/lib/api";
 import { getPublicEvent } from "@/services/eventServices";
+import { initiatePayment } from "@/services/payment.service";
 import type { ApiResponse, PaginationMeta } from "@/types/api";
 import type {
   ApiCreateOrderRequest,
@@ -190,12 +191,10 @@ export async function getOrderById(id: string): Promise<Order | undefined> {
   }
 }
 
-/**
- * Backend belum mengekspos endpoint payment. Helper ini sengaja
- * mengembalikan nilai kosong bertipe agar UI tidak memuat data dummy.
- */
-export async function payOrder(_orderId: string, _methodName: string): Promise<Order | null> {
-  return null;
+/** Memulai pembayaran via Midtrans Snap, lalu menyelaraskan status order. */
+export async function payOrder(orderId: string): Promise<Order | null> {
+  await initiatePayment(orderId);
+  return (await getOrderById(orderId)) ?? null;
 }
 
 export function cancelOrder(orderId: string): Promise<Order | null> {

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { SearchX } from "lucide-react";
 import { CategoryEventGroups } from "@/components/event/category-event-groups";
 import { EventCard } from "@/components/event/event-card";
@@ -12,16 +11,11 @@ import { categoryMeta } from "@/lib/constants";
 import { getEventCities, getEvents, getEventsGroupedByCategory } from "@/services/eventServices";
 import type { EventQuery } from "@/types/event";
 
-export const metadata: Metadata = {
-  title: "Jelajahi Event",
-  description: "Cari konser, konferensi, festival, komedi, dan workshop terbaik di sekitarmu.",
-};
-
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export default async function EventsPage({
+export async function EventsListFull({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import {
   LandingCategories,
   LandingFeatured,
@@ -25,6 +26,8 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
+  // Data event diambil dari backend saat request; jangan di-prerender saat build.
+  await connection();
   const featured = await getFeaturedEvents(3);
 
   return (

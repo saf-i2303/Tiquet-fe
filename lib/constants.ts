@@ -83,6 +83,7 @@ export const payoutStatusMeta: Record<string, { label: string; tone: Tone }> = {
   pending: { label: "Menunggu", tone: "amber" },
   processing: { label: "Diproses", tone: "blue" },
   paid: { label: "Cair", tone: "green" },
+  rejected: { label: "Ditolak", tone: "red" },
 };
 
 export const refundStatusMeta: Record<string, { label: string; tone: Tone }> = {

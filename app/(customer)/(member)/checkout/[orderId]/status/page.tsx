@@ -11,16 +11,15 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { useAuth } from "@/components/providers/auth-provider";
-import { getUserFromStorage } from "@/lib/api";
+import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
 import { orderStatusMeta } from "@/lib/constants";
 import { requireOwnedOrder } from "@/lib/ownership";
 import { PREVIEW_MODE, previewSession } from "@/lib/preview";
 import { formatDateTime, formatRupiah } from "@/lib/utils";
 import { getOrderById } from "@/services/order.service";
-import { getPaymentMethods } from "@/services/payment.service";
+import { getPaymentStatus, type ApiPaymentStatus } from "@/services/payment.service";
 import { getTicketsForOrder } from "@/services/ticketServices";
 import type { Order } from "@/types/order";
-import type { PaymentMethod } from "@/types/payment";
 import type { Ticket } from "@/types/ticket";
 
 const stateByStatus = {
@@ -65,7 +64,7 @@ export default function PaymentStatusPage() {
 
   const [foundOrder, setFoundOrder] = useState<Order | undefined>(undefined);
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [methods, setMethods] = useState<PaymentMethod[]>([]);
+  const [payment, setPayment] = useState<ApiPaymentStatus | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -75,22 +74,23 @@ export default function PaymentStatusPage() {
 
     void (async () => {
       try {
-        const orderData = await getOrderById(orderId);
-        if (!active) return;
-        setFoundOrder(orderData);
-
-        const [ticketData, paymentMethods] = await Promise.all([
-          orderData?.status === "paid"
-            ? getTicketsForOrder(orderData.id)
-            : Promise.resolve([] as Ticket[]),
-          getPaymentMethods(),
+        const [orderData, paymentData] = await Promise.all([
+          getOrderById(orderId),
+          getPaymentStatus(orderId).catch(() => undefined),
         ]);
         if (!active) return;
+        setFoundOrder(orderData);
+        setPayment(paymentData);
+
+        const ticketData =
+          orderData?.status === "paid"
+            ? await getTicketsForOrder(orderData.id).catch(() => [] as Ticket[])
+            : [];
+        if (!active) return;
         setTickets(ticketData);
-        setMethods(paymentMethods);
         setErrorMsg("");
-      } catch {
-        if (active) setErrorMsg("Gagal memuat status pembayaran");
+      } catch (error) {
+        if (active) setErrorMsg(getApiErrorMessage(error, "Gagal memuat status pembayaran"));
       } finally {
         if (active) setIsLoading(false);
       }
@@ -111,11 +111,8 @@ export default function PaymentStatusPage() {
 
   const order = requireOwnedOrder(foundOrder, session);
 
-  const state = stateByStatus[order.status];
+  const state = stateByStatus[order.status] ?? stateByStatus.pending;
   const Icon = state.icon;
-  const method = methods.find((item) => item.name === order.paymentMethod) ?? methods[0];
-  const digits = order.id.replace(/\D/g, "").slice(-8).padStart(8, "0");
-  const virtualAccount = `8808 ${digits.slice(0, 4)} ${digits.slice(4)}`;
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
@@ -141,11 +138,11 @@ export default function PaymentStatusPage() {
             {formatRupiah(order.total)}
           </SummaryRow>
           <SummaryRow label="Metode" className="mt-1">
-            {order.paymentMethod ?? "Belum dipilih"}
+            {payment?.payment_type ?? "Midtrans Snap"}
           </SummaryRow>
-          {order.paidAt && (
+          {(payment?.paid_at ?? order.paidAt) && (
             <SummaryRow label="Dibayar" className="mt-1">
-              {formatDateTime(order.paidAt)}
+              {formatDateTime(payment?.paid_at ?? order.paidAt ?? "")}
             </SummaryRow>
           )}
         </div>
@@ -179,63 +176,48 @@ export default function PaymentStatusPage() {
               ) : (
                 <Landmark className="h-4 w-4 text-gold-600" />
               )}
-              {order.status === "paid" ? "Bukti pembayaran" : "Instruksi pembayaran"}
+              {order.status === "paid" ? "Detail pembayaran" : "Status pembayaran"}
             </span>
           }
         />
 
-        {order.status === "paid" ? (
+        {payment ? (
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <div className="min-w-0">
-              <dt className="text-xs text-muted">Nomor referensi</dt>
+              <dt className="text-xs text-muted">ID pembayaran</dt>
               <dd className="truncate font-mono font-semibold text-navy-900">
-                PAY-{order.id.replace(/\D/g, "")}
+                {payment.payment_id}
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="text-xs text-muted">Metode</dt>
               <dd className="truncate font-semibold text-navy-900">
-                {order.paymentMethod ?? method?.name ?? "BCA Virtual Account"}
+                {payment.payment_type ?? "Midtrans Snap"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Status gateway</dt>
+              <dd className="font-semibold text-navy-900">
+                {payment.gateway_status ?? payment.status}
               </dd>
             </div>
             <div>
               <dt className="text-xs text-muted">Nominal</dt>
-              <dd className="font-semibold text-navy-900">{formatRupiah(order.total)}</dd>
+              <dd className="font-semibold text-navy-900">
+                {formatRupiah(payment.amount)}
+              </dd>
             </div>
             <div>
               <dt className="text-xs text-muted">Dibayar pada</dt>
               <dd className="font-semibold text-navy-900">
-                {order.paidAt ? formatDateTime(order.paidAt) : "—"}
+                {payment.paid_at ? formatDateTime(payment.paid_at) : "—"}
               </dd>
             </div>
           </dl>
         ) : (
-          <div className="mt-4 space-y-3">
-            <div className="rounded-control bg-canvas p-4">
-              <div className="text-xs text-muted">Metode pembayaran</div>
-              <div className="font-semibold text-navy-900">
-                {order.paymentMethod ?? method?.name ?? "BCA Virtual Account"}
-              </div>
-              <div className="mt-3 text-xs text-muted">Nomor Virtual Account</div>
-              <div className="break-all font-mono text-lg font-semibold tracking-wide text-navy-900">
-                {virtualAccount}
-              </div>
-              <div className="mt-3 text-xs text-muted">Nominal</div>
-              <div className="font-semibold text-navy-900">{formatRupiah(order.total)}</div>
-            </div>
-            {method && method.instructions.length > 0 && (
-              <ol className="space-y-1.5 text-sm text-navy-800">
-                {method.instructions.map((instruction, index) => (
-                  <li key={instruction} className="flex gap-2">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-navy-900 text-xs font-semibold text-gold-400">
-                      {index + 1}
-                    </span>
-                    {instruction}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
+          <Alert tone="info" className="mt-4">
+            Pembayaran belum dimulai atau data pembayaran tidak ditemukan.
+          </Alert>
         )}
       </Card>
 

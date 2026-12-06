@@ -50,10 +50,15 @@ export default function OrderDetailPage() {
 
         const ticketData = found ? await getTicketsForOrder(found.id) : [];
         if (!active) return;
-        setTickets(ticketData);
+        setTickets(
+          ticketData.map((ticket) => ({
+            ...ticket,
+            holderName: ticket.holderName || session.name,
+          })),
+        );
         setErrorMsg("");
-      } catch {
-        if (active) setErrorMsg("Gagal memuat detail order");
+      } catch (error) {
+        if (active) setErrorMsg(getApiErrorMessage(error, "Gagal memuat detail order"));
       } finally {
         if (active) setIsLoading(false);
       }
@@ -65,7 +70,7 @@ export default function OrderDetailPage() {
   }, [orderId, session]);
 
   async function handleCancel() {
-    if (isCancelling) return;
+    if (!session || isCancelling) return;
     if (!window.confirm("Batalkan order ini? Kuota tiket akan dikembalikan.")) return;
 
     setIsCancelling(true);
@@ -74,7 +79,12 @@ export default function OrderDetailPage() {
       const updated = await getOrderById(orderId);
       if (updated) {
         setFoundOrder(updated);
-        setTickets(await getTicketsForOrder(updated.id));
+        setTickets(
+          (await getTicketsForOrder(updated.id)).map((ticket) => ({
+            ...ticket,
+            holderName: ticket.holderName || session.name,
+          })),
+        );
       }
       setErrorMsg("");
     } catch (error) {

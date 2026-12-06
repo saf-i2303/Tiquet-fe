@@ -23,7 +23,11 @@ import { Price } from "@/components/ui/price";
 import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
-import { eventStatusMeta, orderStatusMeta, organizerStatusMeta } from "@/lib/constants";
+import {
+  eventStatusMeta,
+  orderStatusMeta,
+  organizerStatusMeta,
+} from "@/lib/constants";
 import { requireOrganizerId } from "@/lib/ownership";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import {
@@ -40,7 +44,9 @@ import type { Organizer } from "@/types/organizer";
 export default function OrganizerDashboardPage() {
   const { user, isLoading } = useAuth();
   const [organizer, setOrganizer] = useState<Organizer | undefined>();
-  const [stats, setStats] = useState<Awaited<ReturnType<typeof getOrganizerStats>> | null>(null);
+  const [stats, setStats] = useState<Awaited<
+    ReturnType<typeof getOrganizerStats>
+  > | null>(null);
   const [events, setEvents] = useState<EventWithStats[]>([]);
   const [transactions, setTransactions] = useState<Order[]>([]);
   const [revenueByEvent, setRevenueByEvent] = useState<
@@ -105,9 +111,12 @@ export default function OrganizerDashboardPage() {
       {organizer && organizer.status !== "verified" && (
         <Alert tone="warning" className="mb-6">
           Status organizer kamu:{" "}
-          <StatusBadge value={organizer.status} map={organizerStatusMeta} />. Lengkapi
-          verifikasi agar event bisa tayang.{" "}
-          <Link href="/organizer/verification" className="font-semibold underline">
+          <StatusBadge value={organizer.status} map={organizerStatusMeta} />.
+          Lengkapi verifikasi agar event bisa tayang.{" "}
+          <Link
+            href="/organizer/verification"
+            className="font-semibold underline"
+          >
             Cek verifikasi
           </Link>
         </Alert>
@@ -163,13 +172,21 @@ export default function OrganizerDashboardPage() {
               revenueByEvent.slice(0, 5).map((item) => (
                 <div key={item.eventId}>
                   <div className="flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate font-semibold text-navy-900">{item.title}</span>
+                    <span className="truncate font-semibold text-navy-900">
+                      {item.title}
+                    </span>
                     <Price value={item.revenue} className="shrink-0 text-xs" />
                   </div>
                   <div className="mt-1">
-                    <Progress value={item.revenue} total={maxRevenue} showLabel={false} />
+                    <Progress
+                      value={item.revenue}
+                      total={maxRevenue}
+                      showLabel={false}
+                    />
                   </div>
-                  <div className="mt-0.5 text-xs text-muted">{item.tickets} tiket terjual</div>
+                  <div className="mt-0.5 text-xs text-muted">
+                    {item.tickets} tiket terjual
+                  </div>
                 </div>
               ))
             )}
@@ -213,7 +230,11 @@ export default function OrganizerDashboardPage() {
                     <StatusBadge value={event.status} map={eventStatusMeta} />
                   </div>
                   <div className="mt-0.5 text-xs text-muted">
-                    {formatDate(event.date, { day: "numeric", month: "short", year: "numeric" })}
+                    {formatDate(event.date, {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
                   </div>
                 </Link>
               ))}
@@ -257,7 +278,9 @@ export default function OrganizerDashboardPage() {
                     <div className="max-w-52 truncate">{order.eventTitle}</div>
                   </td>
                   <td className="td text-xs">{order.customerName}</td>
-                  <td className="td text-xs text-muted">{formatDateTime(order.createdAt)}</td>
+                  <td className="td text-xs text-muted">
+                    {formatDateTime(order.createdAt)}
+                  </td>
                   <td className="td">
                     <Price value={order.total} />
                   </td>

@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useState, type FormEvent } from "react";
 import { notFound } from "next/navigation";
 import { Check, X } from "lucide-react";
 import { RefundStatusBadge } from "@/components/admin/refund-status-badge";
@@ -8,22 +8,32 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { DetailHeader } from "@/components/ui/detail-header";
+import { Field, Input } from "@/components/ui/input";
 import { Price } from "@/components/ui/price";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { routes } from "@/config/routes";
+import { ApiError, getApiErrorMessage, getFieldErrors } from "@/lib/api";
 import { formatDateTime } from "@/lib/utils";
-import { getRefundById } from "@/services/refund.service";
+import {
+  approveRefund,
+  getRefundById,
+  processRefund,
+  rejectRefund,
+  type RefundRecord,
+} from "@/services/refund.service";
 
-/** Stub halaman detail refund — dipakai Super Admin untuk memutuskan pengajuan. */
 export default function AdminRefundDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const [refund, setRefund] = useState<Awaited<ReturnType<typeof getRefundById>>>(undefined);
+  const [refund, setRefund] = useState<RefundRecord | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -33,10 +43,10 @@ export default function AdminRefundDetailPage({
         setRefund(data);
         setErrorMsg("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
         setRefund(undefined);
-        setErrorMsg("Gagal memuat data admin");
+        setErrorMsg(getApiErrorMessage(error, "Gagal memuat data refund"));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -45,6 +55,66 @@ export default function AdminRefundDetailPage({
       active = false;
     };
   }, [id]);
+
+  function describeError(error: unknown, fallback: string) {
+    setErrorMsg(getApiErrorMessage(error, fallback));
+    setFieldErrors(
+      error instanceof ApiError ? getFieldErrors(error.payload?.details) : {},
+    );
+  }
+
+  async function runDecision(
+    action: () => Promise<RefundRecord>,
+    fallback: string,
+    success: string,
+  ) {
+    setIsSaving(true);
+    setErrorMsg("");
+    setSuccessMsg("");
+    setFieldErrors({});
+    try {
+      setRefund(await action());
+      setSuccessMsg(success);
+    } catch (error) {
+      describeError(error, fallback);
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  function handleApprove() {
+    void runDecision(
+      () => approveRefund(id),
+      "Gagal menyetujui refund.",
+      "Refund disetujui. Lanjutkan ke tahap pencairan.",
+    );
+  }
+
+  function handleProcess(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const gatewayRefundId = data.get("gatewayRefundId")?.toString().trim() ?? "";
+    void runDecision(
+      () => processRefund(id, gatewayRefundId || undefined),
+      "Gagal memproses refund.",
+      "Refund berhasil dicairkan.",
+    );
+  }
+
+  function handleReject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const reason = data.get("reason")?.toString().trim() ?? "";
+    if (!reason) {
+      setFieldErrors({ reason: "Alasan penolakan wajib diisi." });
+      return;
+    }
+    void runDecision(
+      () => rejectRefund(id, reason),
+      "Gagal menolak refund.",
+      "Pengajuan refund ditolak.",
+    );
+  }
 
   if (isLoading) {
     return (
@@ -55,7 +125,7 @@ export default function AdminRefundDetailPage({
       </main>
     );
   }
-  if (errorMsg) {
+  if (errorMsg && !refund) {
     return (
       <main>
         <Alert tone="danger" className="mb-4">
@@ -68,63 +138,41 @@ export default function AdminRefundDetailPage({
 
   return (
     <main>
+      {errorMsg && (
+        <Alert tone="danger" className="mb-4">
+          {errorMsg}
+        </Alert>
+      )}
+      {successMsg && (
+        <Alert tone="success" className="mb-4">
+          {successMsg}
+        </Alert>
+      )}
+
       <DetailHeader
         backHref={routes.admin.refunds}
         backLabel="Kembali ke daftar refund"
         title={`Refund ${refund.id}`}
         subtitle={`Order ${refund.orderId} · diajukan ${formatDateTime(refund.requestedAt)}`}
         badge={<RefundStatusBadge status={refund.status} />}
-        actions={
-          refund.status === "requested" || refund.status === "approved" ? (
-            <div className="flex flex-wrap gap-2">
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  alert("Fitur belum tersedia");
-                }}
-              >
-                <input type="hidden" name="refundId" value={refund.id} />
-                <input type="hidden" name="status" value="refunded" />
-                <Button size="sm">
-                  <Check className="h-3.5 w-3.5" /> Setujui &amp; cairkan
-                </Button>
-              </form>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  alert("Fitur belum tersedia");
-                }}
-              >
-                <input type="hidden" name="refundId" value={refund.id} />
-                <input type="hidden" name="status" value="rejected" />
-                <Button variant="outline" size="sm">
-                  <X className="h-3.5 w-3.5" /> Tolak
-                </Button>
-              </form>
-            </div>
-          ) : undefined
-        }
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="p-5">
-          <CardHeader
-            title="Informasi pengajuan"
-            description="Data refund ini masih berupa fixture development."
-          />
+          <CardHeader title="Informasi pengajuan" description="Data refund dari backend." />
           <div className="mt-4 space-y-2">
             <SummaryRow label="Nominal refund">
               <Price value={refund.amount} />
             </SummaryRow>
-            <SummaryRow label="Customer">{refund.customerName}</SummaryRow>
+            <SummaryRow label="Customer">{refund.customerName || refund.customerId}</SummaryRow>
             <SummaryRow label="ID customer">
               <span className="font-mono text-xs">{refund.customerId}</span>
             </SummaryRow>
-            <SummaryRow label="Organizer">
-              {refund.organizerName ?? "Tidak tercantum"}
-            </SummaryRow>
             <SummaryRow label="Alasan">{refund.reason}</SummaryRow>
             <SummaryRow label="Diajukan">{formatDateTime(refund.requestedAt)}</SummaryRow>
+            {refund.rejectionReason && (
+              <SummaryRow label="Alasan penolakan">{refund.rejectionReason}</SummaryRow>
+            )}
             {refund.resolvedAt && (
               <SummaryRow label="Diselesaikan">{formatDateTime(refund.resolvedAt)}</SummaryRow>
             )}
@@ -144,16 +192,51 @@ export default function AdminRefundDetailPage({
             </div>
           </Card>
 
-          <Card className="p-5">
-            <CardHeader
-              title="Catatan integrasi"
-              description="Keputusan refund wajib divalidasi ulang oleh backend."
-            />
-            <p className="mt-3 text-xs leading-relaxed text-muted">
-              Setelah kontrak API /admin/refunds disepakati, ganti service stub dengan
-              pemanggilan API dan pastikan setiap perubahan status tercatat di audit log.
-            </p>
-          </Card>
+          {(refund.status === "requested" ||
+            refund.status === "approved" ||
+            refund.status === "processing") && (
+            <Card className="p-5">
+              <CardHeader
+                title="Keputusan"
+                description="Perubahan status dicatat backend ke dalam riwayat refund."
+              />
+              <div className="mt-4 space-y-4">
+                {refund.status === "requested" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isSaving}
+                    onClick={handleApprove}
+                  >
+                    <Check className="h-3.5 w-3.5" /> Setujui
+                  </Button>
+                )}
+                {(refund.status === "approved" || refund.status === "processing") && (
+                  <form onSubmit={handleProcess} className="space-y-2">
+                    <Field
+                      label="Gateway refund ID (opsional)"
+                      error={fieldErrors.gateway_refund_id}
+                    >
+                      <Input name="gatewayRefundId" placeholder="Refund ID dari gateway" />
+                    </Field>
+                    <Button type="submit" size="sm" disabled={isSaving}>
+                      <Check className="h-3.5 w-3.5" /> Tandai cair
+                    </Button>
+                  </form>
+                )}
+                {refund.status === "requested" && (
+                  <form onSubmit={handleReject} className="space-y-2">
+                    <Field label="Alasan penolakan" error={fieldErrors.reason}>
+                      <Input name="reason" placeholder="Alasan penolakan" />
+                    </Field>
+                    <Button type="submit" size="sm" variant="outline" disabled={isSaving}>
+                      <X className="h-3.5 w-3.5" /> Tolak
+                    </Button>
+                  </form>
+                )}
+              </div>
+            </Card>
+          )}
         </aside>
       </div>
     </main>

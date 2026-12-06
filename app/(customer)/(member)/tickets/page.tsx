@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatTile } from "@/components/ui/stat-tile";
-import { getUserFromStorage } from "@/lib/api";
+import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
 import { PREVIEW_MODE, previewSession } from "@/lib/preview";
 import { getTicketsByCustomer } from "@/services/ticketServices";
 import type { Ticket } from "@/types/ticket";
@@ -33,11 +33,11 @@ export default function MyTicketsPage() {
     getTicketsByCustomer(session.id)
       .then((data) => {
         if (!active) return;
-        setTickets(data);
+        setTickets(data.map((ticket) => ({ ...ticket, holderName: ticket.holderName || session.name })));
         setErrorMsg("");
       })
-      .catch(() => {
-        if (active) setErrorMsg("Gagal memuat tiket");
+      .catch((error) => {
+        if (active) setErrorMsg(getApiErrorMessage(error, "Gagal memuat tiket"));
       })
       .finally(() => {
         if (active) setIsLoading(false);

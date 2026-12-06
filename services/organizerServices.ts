@@ -1,5 +1,5 @@
-import { api, unwrap } from "@/lib/api";
-import type { ApiResponse } from "@/types/api";
+import { api, unwrap, type QueryParams } from "@/lib/api";
+import type { ApiResponse, Paginated } from "@/types/api";
 import type { EventWithStats } from "@/types/event";
 import type {
   Attendee,
@@ -12,8 +12,128 @@ import type {
   OrganizerStatus,
 } from "@/types/organizer";
 import type { Order } from "@/types/order";
-import { listEventCategories, listOrganizerEvents, toOrganizerEvent } from "@/services/eventServices";
+import {
+  listEventCategories,
+  listOrganizerEvents,
+  toOrganizerEvent,
+} from "@/services/eventServices";
 import { listVenues } from "@/services/venueServices";
+
+/* --------------------------- Backend wire types -------------------------- */
+
+interface ApiPayout {
+  id: string;
+  organizer_id: string;
+  event_id?: string | null;
+  amount: number;
+  currency: string;
+  bank_name: string;
+  bank_account_number: string;
+  account_name: string;
+  status: string;
+  rejection_reason?: string | null;
+  reference?: string | null;
+  requested_by: string;
+  requested_at: string;
+  paid_at?: string | null;
+  created_at: string;
+}
+
+interface ApiAttendee {
+  id: string;
+  ticket_code: string;
+  ticket_name: string;
+  event_title: string;
+  holder_name: string;
+  checked_in_at?: string | null;
+  status: string;
+}
+
+export interface OrganizerOverviewTotals {
+  orders: number;
+  paid_orders: number;
+  tickets_sold: number;
+  revenue: number;
+  checked_in: number;
+  events: number;
+}
+
+export interface OrganizerSalesResponse {
+  series: { date: string; orders: number; tickets: number; revenue: number }[];
+}
+
+export interface OrganizerAnalyticsParams {
+  eventId?: string;
+  from?: string;
+  to?: string;
+  groupBy?: "day" | "week" | "month";
+  page?: number;
+  limit?: number;
+}
+
+export interface OrganizerPayoutRecord extends Omit<OrganizerPayout, "status"> {
+  status: OrganizerPayout["status"] | "rejected";
+  eventId?: string;
+  bankName: string;
+  bankAccountNumber: string;
+  accountName: string;
+  rejectionReason?: string;
+  reference?: string;
+}
+
+export interface CreateOrganizerPayoutInput {
+  eventId?: string;
+  amount: number;
+  bankName: string;
+  bankAccountNumber: string;
+  accountName: string;
+}
+
+function analyticsQuery(params: OrganizerAnalyticsParams): QueryParams {
+  return {
+    event_id: params.eventId,
+    from: params.from,
+    to: params.to,
+    group_by: params.groupBy,
+    page: params.page,
+    limit: params.limit,
+  };
+}
+
+/** Payout `requested` tampil sebagai `pending`, `approved` sebagai `processing`. */
+function toPayoutStatus(status: string): OrganizerPayoutRecord["status"] {
+  if (status === "approved") return "processing";
+  if (status === "paid") return "paid";
+  if (status === "rejected") return "rejected";
+  return "pending";
+}
+
+function toWirePayoutStatus(status?: string): string | undefined {
+  if (status === "pending") return "requested";
+  if (status === "processing") return "approved";
+  if (status === "paid" || status === "rejected") return status;
+  return undefined;
+}
+
+function toPayout(item: ApiPayout): OrganizerPayoutRecord {
+  return {
+    id: item.id,
+    organizerId: item.organizer_id,
+    eventId: item.event_id ?? undefined,
+    period: item.requested_at,
+    amount: item.amount,
+    fee: 0,
+    net: item.amount,
+    status: toPayoutStatus(item.status),
+    requestedAt: item.requested_at,
+    paidAt: item.paid_at ?? undefined,
+    bankName: item.bank_name,
+    bankAccountNumber: item.bank_account_number,
+    accountName: item.account_name,
+    rejectionReason: item.rejection_reason ?? undefined,
+    reference: item.reference ?? undefined,
+  };
+}
 
 /* ------------------------ Ringkasan dan data UI ------------------------ */
 
@@ -86,23 +206,24 @@ export async function getOrganizerEvents(_organizerId: string): Promise<EventWit
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Endpoint organizer/transactions belum tersedia. */
+/** Backend tidak memiliki endpoint organizer/transactions; daftar transaksi belum tersedia. */
 export async function getOrganizerTransactions(_organizerId: string): Promise<Order[]> {
   return [];
 }
 
 export async function getOrganizerStats(organizerId: string) {
-  const organizerEvents = await getOrganizerEvents(organizerId);
-  const transactions = await getOrganizerTransactions(organizerId);
-  void transactions;
+  const [organizerEvents, overview] = await Promise.all([
+    getOrganizerEvents(organizerId),
+    getOrganizerAnalyticsOverview().catch(() => undefined),
+  ]);
 
   return {
-    revenue: 0,
-    ticketsSold: 0,
+    revenue: overview?.revenue ?? 0,
+    ticketsSold: overview?.tickets_sold ?? 0,
     activeEvents: organizerEvents.filter((event) => event.status === "published").length,
     totalEvents: organizerEvents.length,
-    transactions: 0,
-    avgOrderValue: 0,
+    transactions: overview?.paid_orders ?? 0,
+    avgOrderValue: overview?.paid_orders ? Math.round(overview.revenue / overview.paid_orders) : 0,
     attendees: [] as Attendee[],
   };
 }
@@ -117,24 +238,100 @@ export async function getOrganizerMembers(_organizerId: string): Promise<Organiz
   }));
 }
 
-/** Endpoint organizer/payouts belum tersedia. */
-export async function getOrganizerPayouts(_organizerId: string): Promise<OrganizerPayout[]> {
-  return [];
+export async function getOrganizerPayouts(
+  _organizerId: string,
+  params: { status?: string; page?: number; limit?: number } = {},
+): Promise<OrganizerPayoutRecord[]> {
+  const response = await api.get<ApiResponse<Paginated<ApiPayout>>>(
+    "/organizer/payouts",
+    { ...params, status: toWirePayoutStatus(params.status) } as QueryParams,
+  );
+  return (unwrap(response)?.items ?? []).map(toPayout);
 }
 
-/** Endpoint peserta/check-in belum tersedia. */
-export async function getEventAttendees(_eventId: string): Promise<Attendee[]> {
-  return [];
+export async function getOrganizerPayoutById(
+  id: string,
+): Promise<OrganizerPayoutRecord | undefined> {
+  try {
+    const response = await api.get<ApiResponse<ApiPayout>>(
+      `/organizer/payouts/${encodeURIComponent(id)}`,
+    );
+    const data = unwrap(response);
+    return data ? toPayout(data) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function requestOrganizerPayout(
+  input: CreateOrganizerPayoutInput,
+): Promise<OrganizerPayoutRecord> {
+  const response = await api.post<ApiResponse<ApiPayout>>("/organizer/payouts", {
+    event_id: input.eventId || undefined,
+    amount: input.amount,
+    bank_name: input.bankName,
+    bank_account_number: input.bankAccountNumber,
+    account_name: input.accountName,
+  });
+  return toPayout(unwrap(response)!);
+}
+
+export async function getEventAttendees(
+  eventId: string,
+  params: { page?: number; limit?: number } = {},
+): Promise<Attendee[]> {
+  const response = await api.get<ApiResponse<Paginated<ApiAttendee>>>(
+    "/organizer/analytics/attendees",
+    { event_id: eventId, page: params.page, limit: params.limit } as QueryParams,
+  );
+  return (unwrap(response)?.items ?? []).map((item) => ({
+    id: item.id,
+    name: item.holder_name,
+    email: item.ticket_code,
+    ticketType: item.ticket_name,
+    orderId: "",
+    status: item.checked_in_at ? "checked_in" : "not_checked_in",
+    checkedInAt: item.checked_in_at ?? undefined,
+  }));
 }
 
 export async function getOrganizerRevenueByEvent(organizerId: string) {
   const events = await getOrganizerEvents(organizerId);
-  return events.map((event) => ({
-    eventId: event.id,
-    title: event.title,
-    revenue: 0,
-    tickets: 0,
-  }));
+  return Promise.all(
+    events.map(async (event) => {
+      const overview = await getOrganizerAnalyticsOverview({ eventId: event.id }).catch(
+        () => undefined,
+      );
+      return {
+        eventId: event.id,
+        title: event.title,
+        revenue: overview?.revenue ?? 0,
+        tickets: overview?.tickets_sold ?? 0,
+      };
+    }),
+  );
+}
+
+/* --------------------------- Organizer analytics -------------------------- */
+
+export async function getOrganizerAnalyticsOverview(
+  params: OrganizerAnalyticsParams = {},
+): Promise<OrganizerOverviewTotals> {
+  const response = await api.get<ApiResponse<OrganizerOverviewTotals>>(
+    "/organizer/analytics/overview",
+    analyticsQuery(params),
+  );
+  return unwrap(response)!;
+}
+
+export async function getOrganizerAnalyticsSales(
+  params: OrganizerAnalyticsParams = {},
+): Promise<OrganizerSalesResponse> {
+  const response = await api.get<ApiResponse<OrganizerSalesResponse>>(
+    "/organizer/analytics/sales",
+    analyticsQuery(params),
+  );
+  return unwrap(response)!;
 }
 
 /* ------------------- Endpoint backend: Organizer (10) -------------------- */

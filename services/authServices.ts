@@ -2,6 +2,7 @@ import {
   api,
   ApiError,
   clearTokens,
+  getRefreshToken,
   refreshAccessToken,
   saveTokensToStorage,
   unwrap,
@@ -63,8 +64,19 @@ export function persistAuthData(data: AuthData): void {
   saveTokensToStorage(data.access_token, data.refresh_token);
 }
 
-/** Logout murni client: hapus token di localStorage, tanpa cookie/API logout. */
+/**
+ * Cabut refresh token di backend bila tersedia, lalu tetap hapus token lokal
+ * meskipun request gagal (misalnya backend sedang tidak dapat dijangkau).
+ */
 export async function logoutSessionRequest(): Promise<void> {
+  const refreshToken = getRefreshToken();
+  if (refreshToken) {
+    try {
+      await logoutRequest(refreshToken);
+    } catch {
+      // Logout lokal tetap dilakukan agar sesi klien tidak menggantung.
+    }
+  }
   clearTokens();
 }
 
