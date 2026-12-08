@@ -1,4 +1,4 @@
-import { api, unwrap, type QueryParams } from "@/lib/api";
+import { api, ApiError, getAccessToken, unwrap, type QueryParams } from "@/lib/api";
 import type { ApiResponse, Paginated } from "@/types/api";
 import type { EventWithStats } from "@/types/event";
 import type {
@@ -342,7 +342,8 @@ export type OrganizerProfileRecord = {
   description?: string;
   contact_email?: string;
   contact_phone?: string;
-  verification_status?: string;
+  verification_status: "draft" | "pending" | "verified" | "rejected";
+  rejection_reason?: string | null;
   created_at?: string;
   verified_at?: string;
 };
@@ -381,6 +382,44 @@ export async function createOrganizerProfile(
 /** GET /api/v1/organizer/profile */
 export async function getOrganizerProfile(): Promise<OrganizerProfileRecord> {
   return unwrap(await api.get<ApiResponse<OrganizerProfileRecord>>("/organizer/profile"));
+}
+
+let profileCheck: {
+  token: string;
+  request: Promise<OrganizerProfileRecord | null>;
+} | undefined;
+
+export async function checkOrganizerProfile(): Promise<OrganizerProfileRecord | null> {
+  const token = await getAccessToken();
+  if (!token) return fetchOrganizerProfileForAccess();
+  if (profileCheck?.token === token) return profileCheck.request;
+
+  // Share checks for the same session while a request is in flight.
+  const request = fetchOrganizerProfileForAccess().finally(() => {
+    if (profileCheck?.request === request) profileCheck = undefined;
+  });
+  profileCheck = { token, request };
+  return request;
+}
+
+async function fetchOrganizerProfileForAccess(): Promise<OrganizerProfileRecord | null> {
+  try {
+    const profile = await getOrganizerProfile();
+    if (!profile.id || !["draft", "pending", "verified", "rejected"].includes(profile.verification_status)) {
+      throw new ApiError("Status verifikasi organizer tidak dapat dibaca.");
+    }
+    return profile;
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      error.status === 404 &&
+      error.payload?.code === "NOT_FOUND" &&
+      error.message === "organizer profile not found"
+    ) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /** PUT /api/v1/organizer/profile */

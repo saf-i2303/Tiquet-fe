@@ -55,6 +55,7 @@ export const eventStatusMeta: Record<string, { label: string; tone: Tone }> = {
 };
 
 export const organizerStatusMeta: Record<string, { label: string; tone: Tone }> = {
+  draft: { label: "Draf", tone: "slate" },
   pending: { label: "Menunggu Verifikasi", tone: "amber" },
   verified: { label: "Terverifikasi", tone: "green" },
   rejected: { label: "Ditolak", tone: "red" },

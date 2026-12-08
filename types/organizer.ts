@@ -1,4 +1,4 @@
-export type OrganizerStatus = "pending" | "verified" | "rejected" | "suspended";
+export type OrganizerStatus = "draft" | "pending" | "verified" | "rejected" | "suspended";
 
 export type OrganizerDocumentStatus = "pending" | "approved" | "rejected";
 
@@ -33,6 +33,7 @@ export interface Organizer {
   status: OrganizerStatus;
   joinedAt: string;
   verifiedAt?: string;
+  rejectionReason?: string;
   documents: OrganizerDocument[];
   members: OrganizerMember[];
   events: number;

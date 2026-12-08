@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/input";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getApiErrorMessage, saveTokensToStorage } from "@/lib/api";
+import { hasOrganizerRole, organizerSignInRoute } from "@/lib/organizer-access";
 import { loginRequest, toSessionUser } from "@/services/authServices";
 
 const targetByRole: Record<string, string> = {
   customer: "/events",
-  organizer: "/organizer",
   super_admin: "/admin",
   gate_staff: "/dashboard",
 };
@@ -67,7 +67,9 @@ export function LoginForm({ next }: { next?: string }) {
         user.role === "gate_staff" || Boolean(user.roles?.includes("gate_staff"));
       const destination = isGateStaff
         ? targetByRole.gate_staff
-        : safeNext(formData.get("next")) || next || targetByRole[user.role] || "/";
+        : hasOrganizerRole(user)
+          ? await organizerSignInRoute()
+          : safeNext(formData.get("next")) || next || targetByRole[user.role] || "/";
 
       router.push(destination);
     } catch (error) {

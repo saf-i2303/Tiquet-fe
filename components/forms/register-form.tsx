@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getApiErrorMessage, saveTokensToStorage } from "@/lib/api";
+import { hasOrganizerRole, organizerSignInRoute } from "@/lib/organizer-access";
 import { cn } from "@/lib/utils";
 import { loginRequest, registerRequest, toSessionUser } from "@/services/authServices";
 
 const targetByRole: Record<string, string> = {
   customer: "/events",
-  organizer: "/organizer",
   super_admin: "/admin",
   gate_staff: "/scan",
 };
@@ -68,7 +68,10 @@ export function RegisterForm() {
       const user = toSessionUser(data.user);
       saveTokensToStorage(data.access_token, data.refresh_token);
       setUser(user);
-      router.push(targetByRole[user.role] || "/");
+      const destination = hasOrganizerRole(user)
+        ? await organizerSignInRoute()
+        : targetByRole[user.role] || "/";
+      router.push(destination);
     } catch (error) {
       setErrorMsg(getApiErrorMessage(error, "Registrasi gagal, silakan coba lagi."));
       setIsLoading(false);

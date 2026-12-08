@@ -47,24 +47,24 @@ export default function AdminOrganizerDetailPage({
   const { id } = use(params);
   const router = useRouter();
   const [organizer, setOrganizer] = useState<Awaited<ReturnType<typeof getOrganizerById>>>(undefined);
-  const [events, setEvents] = useState<Awaited<ReturnType<typeof getAllEvents>>>([]);
+  const [events, setEvents] = useState<Awaited<ReturnType<typeof getAllEvents>> | null>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     let active = true;
-    Promise.all([getOrganizerById(id), getAllEvents()])
+    Promise.all([getOrganizerById(id), getAllEvents().catch(() => null)])
       .then(([nextOrganizer, nextEvents]) => {
         if (!active) return;
         setOrganizer(nextOrganizer);
         setEvents(nextEvents);
         setErrorMsg("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
         setOrganizer(undefined);
         setEvents([]);
-        setErrorMsg("Gagal memuat data admin");
+        setErrorMsg(getApiErrorMessage(error, "Gagal memuat detail organizer."));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -111,7 +111,7 @@ export default function AdminOrganizerDetailPage({
   }
   if (!organizer) notFound();
 
-  const organizerEvents = events.filter((event) => event.organizerId === organizer.id);
+  const organizerEvents = events?.filter((event) => event.organizerId === organizer.id);
   const pendingDocuments = organizer.documents.filter(
     (document) => document.status === "pending",
   ).length;
@@ -126,16 +126,12 @@ export default function AdminOrganizerDetailPage({
         badge={<StatusBadge value={organizer.status} map={organizerStatusMeta} />}
         actions={
           <>
-            {organizer.status !== "verified" && (
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => handleDecision("verified")}
-              >
+            {organizer.status === "pending" && (
+              <Button type="button" size="sm" onClick={() => handleDecision("verified")}>
                 <ShieldCheck className="h-3.5 w-3.5" /> Setujui
               </Button>
             )}
-            {organizer.status !== "rejected" && (
+            {organizer.status === "pending" && (
               <Button
                 type="button"
                 variant="outline"
@@ -150,6 +146,10 @@ export default function AdminOrganizerDetailPage({
         }
       />
 
+      {organizer.status === "rejected" && organizer.rejectionReason && (
+        <Alert tone="danger" className="mb-4">{organizer.rejectionReason}</Alert>
+      )}
+
       {pendingDocuments > 0 && (
         <Alert tone="warning" className="mb-4">
           Ada {pendingDocuments} dokumen yang belum ditinjau. Pastikan dokumen valid sebelum
@@ -160,13 +160,13 @@ export default function AdminOrganizerDetailPage({
       <div className="stat-grid mb-6">
         <StatTile
           label="Total event"
-          value={organizerEvents.length}
+          value={organizerEvents?.length ?? "—"}
           hint="Semua status"
           icon={<CalendarDays className="h-4 w-4" />}
         />
         <StatTile
           label="Event tayang"
-          value={organizerEvents.filter((event) => event.status === "published").length}
+          value={organizerEvents?.filter((event) => event.status === "published").length ?? "—"}
           hint="Aktif dijual"
           tone="green"
         />
@@ -282,9 +282,13 @@ export default function AdminOrganizerDetailPage({
           <CardHeader
             title="Event organizer"
             className="p-4"
-            action={<span className="text-xs text-muted">{organizerEvents.length} event</span>}
+            action={organizerEvents && (
+              <span className="text-xs text-muted">{organizerEvents.length} event</span>
+            )}
           />
-          {organizerEvents.length === 0 ? (
+          {!organizerEvents ? (
+            <Alert tone="danger" className="m-4">Gagal memuat daftar event organizer.</Alert>
+          ) : organizerEvents.length === 0 ? (
             <EmptyState title="Organizer ini belum membuat event." className="m-4" />
           ) : (
             <TableShell>

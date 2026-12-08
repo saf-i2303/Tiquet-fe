@@ -1,4 +1,4 @@
-import { api, unwrap, type QueryParams } from "@/lib/api";
+import { api, ApiError, unwrap, type QueryParams } from "@/lib/api";
 import { defaultPlatformSettings } from "@/types/admin";
 import type { AuditLog, PlatformSettings } from "@/types/admin";
 import type { ApiResponse, Paginated } from "@/types/api";
@@ -32,6 +32,7 @@ export interface AdminOrganizerRecord {
   contact_email?: string;
   contact_phone?: string;
   verification_status?: string;
+  rejection_reason?: string | null;
   created_at?: string;
   verified_at?: string;
   documents?: AdminOrganizerDocument[];
@@ -217,6 +218,7 @@ function analyticsQuery(params: AnalyticsParams): QueryParams {
 }
 
 function toOrganizerStatus(status?: string): OrganizerStatus {
+  if (status === "draft") return "draft";
   if (status === "verified") return "verified";
   if (status === "rejected") return "rejected";
   if (status === "suspended") return "suspended";
@@ -245,6 +247,7 @@ function toOrganizer(item: AdminOrganizerRecord): Organizer {
     status: toOrganizerStatus(item.verification_status),
     joinedAt: item.created_at ?? "",
     verifiedAt: item.verified_at,
+    rejectionReason: item.rejection_reason ?? undefined,
     documents: (item.documents ?? []).map(toOrganizerDocument),
     members: [],
     events: 0,
@@ -340,7 +343,12 @@ export async function removeUserRole(id: string, role: Role): Promise<User> {
 
 export async function getOrganizersList(): Promise<Organizer[]> {
   const result = await listAdminOrganizers({ limit: 100 });
-  return result.items.map(toOrganizer);
+  const organizers = result.items.map(toOrganizer);
+  for (let page = 2; page <= result.pagination.total_pages; page++) {
+    const next = await listAdminOrganizers({ page, limit: 100 });
+    organizers.push(...next.items.map(toOrganizer));
+  }
+  return organizers;
 }
 
 export async function getPendingOrganizers(): Promise<Organizer[]> {
@@ -351,8 +359,9 @@ export async function getPendingOrganizers(): Promise<Organizer[]> {
 export async function getOrganizerById(id: string): Promise<Organizer | undefined> {
   try {
     return toOrganizer(await getAdminOrganizer(id));
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined;
+    throw error;
   }
 }
 

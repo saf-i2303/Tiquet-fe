@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, Building2, FileText, ShieldCheck, Users } from "lucide-react";
+import { BadgeCheck, Building2, FileText, ShieldCheck } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,10 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
-import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { organizerStatusMeta } from "@/lib/constants";
 import { getApiErrorMessage } from "@/lib/api";
-import { formatDate, formatRupiah } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import {
   getOrganizersList,
   rejectOrganizer,
@@ -25,10 +24,10 @@ import {
 
 const statusFilters = [
   { value: "", label: "Semua" },
+  { value: "draft", label: "Draf" },
   { value: "pending", label: "Menunggu" },
   { value: "verified", label: "Terverifikasi" },
   { value: "rejected", label: "Ditolak" },
-  { value: "suspended", label: "Ditangguhkan" },
 ];
 
 export default function AdminOrganizersPage({
@@ -40,7 +39,9 @@ export default function AdminOrganizersPage({
   const router = useRouter();
   const [organizers, setOrganizers] = useState<Awaited<ReturnType<typeof getOrganizersList>>>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -48,12 +49,11 @@ export default function AdminOrganizersPage({
       .then((data) => {
         if (!active) return;
         setOrganizers(data);
-        setErrorMsg("");
+        setLoadError("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
-        setOrganizers([]);
-        setErrorMsg("Gagal memuat data admin");
+        setLoadError(getApiErrorMessage(error, "Gagal memuat antrean verifikasi EO."));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -61,7 +61,41 @@ export default function AdminOrganizersPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadAttempt]);
+
+  const heading = (
+    <PageHeader
+      kicker="Kepatuhan"
+      title="Verifikasi organizer"
+      subtitle="Tinjau dokumen dan setujui Event Organizer sebelum mereka menjual tiket."
+    />
+  );
+
+  if (isLoading || loadError) {
+    return (
+      <main>
+        {heading}
+        {isLoading ? (
+          <Alert tone="info">Memuat antrean verifikasi EO…</Alert>
+        ) : (
+          <>
+            <Alert tone="danger">{loadError}</Alert>
+            <Button
+              type="button"
+              className="mt-3"
+              onClick={() => {
+                setIsLoading(true);
+                setLoadError("");
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Coba lagi
+            </Button>
+          </>
+        )}
+      </main>
+    );
+  }
 
   async function handleDecision(id: string, decision: "verified" | "rejected") {
     setErrorMsg("");
@@ -88,34 +122,22 @@ export default function AdminOrganizersPage({
     const matchQuery =
       !needle ||
       organizer.name.toLowerCase().includes(needle) ||
-      organizer.ownerName.toLowerCase().includes(needle) ||
-      organizer.city.toLowerCase().includes(needle) ||
       organizer.email.toLowerCase().includes(needle);
     return matchStatus && matchQuery;
   });
 
   const pending = organizers.filter((organizer) => organizer.status === "pending");
   const verified = organizers.filter((organizer) => organizer.status === "verified");
-  const totalRevenue = organizers.reduce((total, organizer) => total + organizer.revenue, 0);
+  const drafts = organizers.filter((organizer) => organizer.status === "draft");
 
   return (
     <main>
-      {isLoading && (
-        <Alert tone="info" className="mb-4">
-          Memuat data...
-        </Alert>
-      )}
+      {heading}
       {errorMsg && (
         <Alert tone="danger" className="mb-4">
           {errorMsg}
         </Alert>
       )}
-
-      <PageHeader
-        kicker="Kepatuhan"
-        title="Verifikasi organizer"
-        subtitle="Tinjau dokumen dan setujui Event Organizer sebelum mereka menjual tiket."
-      />
 
       {saved && (
         <Alert tone="success" className="mb-4">
@@ -144,7 +166,12 @@ export default function AdminOrganizersPage({
           tone="green"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
-        <StatTile label="Total GMV EO" value={formatRupiah(totalRevenue)} hint="Akumulasi" tone="blue" />
+        <StatTile
+          label="Draf"
+          value={drafts.length}
+          hint="Belum diajukan"
+          icon={<FileText className="h-4 w-4" />}
+        />
       </div>
 
       <FilterBar
@@ -154,7 +181,7 @@ export default function AdminOrganizersPage({
           href: `/admin/organizers${filter.value ? `?status=${filter.value}` : ""}`,
           active: status === filter.value,
         }))}
-        searchPlaceholder="Nama, owner, kota..."
+        searchPlaceholder="Nama atau email organizer"
         defaultValue={q}
         hidden={{ status }}
       />
@@ -162,8 +189,8 @@ export default function AdminOrganizersPage({
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Building2 className="h-6 w-6" />}
-          title="Organizer tidak ditemukan"
-          description="Coba ubah filter status atau kata kunci pencarian."
+          title={organizers.length ? "Organizer tidak ditemukan" : "Belum ada organizer"}
+          description={organizers.length ? "Coba ubah filter status atau kata kunci pencarian." : undefined}
         />
       ) : (
         <div className="space-y-4">
@@ -181,21 +208,8 @@ export default function AdminOrganizersPage({
                     <StatusBadge value={organizer.status} map={organizerStatusMeta} />
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-                    <span>Owner: {organizer.ownerName}</span>
-                    <span>{organizer.city}</span>
+                    {organizer.email && <span>{organizer.email}</span>}
                     <span>Bergabung {formatDate(organizer.joinedAt, { dateStyle: "medium" })}</span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted">
-                    <span className="flex items-center gap-1">
-                      <FileText className="h-3 w-3" /> {organizer.documents.length} dokumen
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> {organizer.members.length} anggota
-                    </span>
-                    <span>{organizer.events} event</span>
-                    <span>
-                      <Price value={organizer.revenue} /> GMV
-                    </span>
                   </div>
                 </div>
 
