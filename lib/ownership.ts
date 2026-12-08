@@ -19,9 +19,14 @@ export function requireOwnedOrder<T extends Order>(
   return order;
 }
 
+/**
+ * `organizerId` tidak selalu ada di sesi: payload `/auth/login` dan `/auth/me`
+ * hanya berisi id/email/nama/roles. Jangan jadikan ketiadaannya sebagai 404 —
+ * endpoint organizer di backend sudah membatasi data berdasarkan user JWT.
+ * Fungsi ini tetap mengembalikan ID bila tersedia agar pemanggil dapat memakainya.
+ */
 export function requireOrganizerId(session: SessionUser): string {
-  if (!session.organizerId) notFound();
-  return session.organizerId;
+  return session.organizerId ?? "";
 }
 
 export function requireOwnedEvent<T extends Event>(
@@ -29,6 +34,16 @@ export function requireOwnedEvent<T extends Event>(
   session: SessionUser,
 ): T {
   if (!event) notFound();
-  if (event.organizerId !== requireOrganizerId(session)) notFound();
+
+  // Verifikasi kepemilikan hanya bisa dilakukan bila kedua ID tersedia.
+  // Backend tetap menjadi penentu akhir lewat endpoint /organizer/events/:id.
+  if (
+    session.organizerId &&
+    event.organizerId &&
+    event.organizerId !== session.organizerId
+  ) {
+    notFound();
+  }
+
   return event;
 }

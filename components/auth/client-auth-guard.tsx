@@ -10,6 +10,7 @@ import {
   getAccessToken,
   UNAUTHORIZED_REDIRECT,
 } from "@/lib/api";
+import { hasRole, roleHomePath } from "@/lib/roles";
 import type { Role } from "@/types/user";
 
 function isTokenExpired(token: string): boolean {
@@ -73,13 +74,10 @@ export function ClientAuthGuard({
         return;
       }
 
-      const hasRequiredRole =
-        !requiredRole ||
-        user.role === requiredRole ||
-        Boolean(user.roles?.includes(requiredRole));
+      const hasRequiredRole = !requiredRole || hasRole(user, requiredRole);
       if (!hasRequiredRole) {
         redirected.current = true;
-        router.replace(user.role === "organizer" ? "/organizer" : "/events");
+        router.replace(roleHomePath(user));
       }
     })();
   }, [isLoading, user, pathname, requiredRole, router]);

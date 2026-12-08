@@ -165,32 +165,53 @@ Seluruh request melalui `api.*` di `lib/api.ts` (fetch bawaan Next.js), yang sec
 ```text
 tiquet-frontend/
 ├── app/
-│   ├── (admin)/            # Halaman Super Admin (/admin/*)
-│   ├── (auth)/             # Login, register, lupa password
-│   ├── (customer)/         # Landing, katalog event (/events/*)
-│   │   └── (member)/       # Checkout, order, tiket, profil
-│   ├── (organizer)/        # Dashboard organizer (/organizer/*)
+│   ├── layout.tsx                  # Root layout + AuthProvider
 │   ├── globals.css
-│   └── layout.tsx          # Root layout
+│   ├── not-found.tsx
+│   ├── (public)/                   # URL tanpa prefix, boleh diakses tanpa login
+│   │   ├── (site)/                 # Layout navbar + footer publik
+│   │   │   ├── layout.tsx
+│   │   │   ├── error.tsx
+│   │   │   ├── page.tsx            # "/"
+│   │   │   └── events/             # "/events", "/events/[id]", "/events/[id]/tickets"
+│   │   ├── (auth)/                 # Layout auth (split screen, tanpa navbar publik)
+│   │   │   ├── layout.tsx
+│   │   │   ├── login/page.tsx      # "/login"
+│   │   │   ├── register/page.tsx   # "/register"
+│   │   │   └── forgot-password/page.tsx
+│   │   └── auth/page.tsx           # "/auth" -> redirect ke "/login"
+│   └── (app)/                      # Protected area (URL tetap tanpa prefix)
+│       ├── (customer)/(member)/    # "/tickets", "/orders", "/profile", "/settings", "/checkout/*"
+│       ├── (organizer)/            # "/organizer/*"
+│       ├── (admin)/                # "/admin/*"
+│       └── (gate)/                 # "/dashboard", "/scan", "/gate/profile"
 ├── components/
 │   ├── admin/              # Komponen khusus admin
+│   ├── auth/               # Guard client-side
 │   ├── event/              # Kartu event, filter, ticket selector
 │   ├── forms/              # Form auth & organizer
+│   ├── gate/               # Scanner gate
 │   ├── landing/            # Hero, discovery, CTA
-│   ├── layout/             # Navbar, footer, dashboard layout
+│   ├── layout/             # Navbar, footer, dashboard/customer shell
 │   ├── organizer/          # Form event, staff, payout
+│   ├── profile/            # Profil akun
+│   ├── providers/          # AuthProvider, health banner
 │   ├── shared/             # Komponen lintas modul
 │   ├── ticket/             # Kartu & aksi tiket
 │   └── ui/                 # Primitive UI (button, card, input, dll.)
 ├── config/
 │   ├── navigation.ts       # Menu navigasi per role
-│   ├── routes.ts           # Sumber kebenaran semua URL
+│   ├── routes.ts           # Sumber kebenaran URL domain
 │   └── site.ts             # Nama, tagline, kontak situs
+├── docs/
+│   ├── ALUR-FOLDERING.md   # Alur folder, render, dan aturan link
+│   └── POLA-FETCH-DAN-KEAMANAN.md
 ├── hooks/                  # Client hook (mis. use-countdown)
 ├── lib/
 │   ├── mocks/              # Data dummy untuk mode mock
 │   ├── api.ts              # Satu-satunya wrapper fetch + token (localStorage) + handler 401
 │   ├── constants.ts        # Metadata status, kategori, batas bisnis
+│   ├── roles.ts            # Prioritas role + tujuan redirect pasca-login
 │   └── utils.ts            # Helper (cn, formatter)
 ├── services/               # Service per modul, semuanya dipanggil dari client
 │   ├── *Services.ts        # Query/mutasi data per domain (memanggil lib/api.ts)
@@ -205,7 +226,11 @@ tiquet-frontend/
 └── tsconfig.json
 ```
 
-Nama route group `(...)` tidak muncul di URL. Misalnya `app/(customer)/events/page.tsx` menghasilkan `/events`.
+Nama route group `(...)` tidak muncul di URL. Misalnya:
+- `app/(public)/(site)/events/page.tsx` → `/events`
+- `app/(app)/(organizer)/organizer/page.tsx` → `/organizer`
+
+Group `(site)` dan `(auth)` sengaja dipisah agar halaman auth tidak mewarisi navbar/footer publik. Detail alur ada di [`docs/ALUR-FOLDERING.md`](docs/ALUR-FOLDERING.md).
 
 ---
 
@@ -224,6 +249,7 @@ Sumber kebenaran rute adalah `config/routes.ts`. **Gunakan helper `routes.*`**, 
 | `/login` | Login |
 | `/register` | Registrasi (role `customer` / `organizer`) |
 | `/forgot-password` | Permintaan reset password |
+| `/auth` | Redirect ke `/login` (kompatibilitas link lama) |
 
 ### Customer / Member
 
@@ -236,6 +262,7 @@ Sumber kebenaran rute adalah `config/routes.ts`. **Gunakan helper `routes.*`**, 
 | `/tickets` | Daftar tiket milik user |
 | `/tickets/:id` | Detail tiket |
 | `/profile` | Profil user |
+| `/settings` | Pengaturan akun customer |
 
 ### Organizer
 
@@ -244,8 +271,11 @@ Membutuhkan peran `organizer`.
 | Rute | Deskripsi |
 |---|---|
 | `/organizer` | Dashboard |
-| `/organizer/profile` | Profil organizer |
+| `/organizer/account` | Profil akun organizer |
+| `/organizer/profile` | Profil bisnis organizer |
 | `/organizer/verification` | Status verifikasi |
+| `/organizer/venues`, `/organizer/venues/:id` | Kelola venue |
+| `/organizer/settings` | Pengaturan organizer |
 | `/organizer/events` | Daftar event |
 | `/organizer/events/new` | Buat event baru |
 | `/organizer/events/:id` | Detail event |
@@ -272,6 +302,17 @@ Membutuhkan peran `super_admin`.
 | `/admin/payouts` | Pencairan dana |
 | `/admin/activity` | Log aktivitas |
 | `/admin/settings` | Pengaturan |
+| `/admin/profile` | Profil akun admin |
+
+### Gate Staff
+
+Membutuhkan peran `gate_staff`.
+
+| Rute | Deskripsi |
+|---|---|
+| `/dashboard` | Dashboard gate |
+| `/scan` | Scan QR tiket |
+| `/gate/profile` | Profil akun gate staff |
 
 ---
 
@@ -315,7 +356,7 @@ Tidak ada cookie sesi frontend. Otorisasi akhir wajib diterapkan di backend pada
 
 ## Konvensi Arsitektur & Pengembangan
 
-1. **Route groups** — `(auth)`, `(customer)`, `(customer)/(member)`, `(organizer)`, `(admin)` digunakan untuk mengelompokkan halaman tanpa memengaruhi URL.
+1. **Route groups** — `(public)/(site)`, `(public)/(auth)`, dan `(app)/(customer)/(member)`, `(app)/(organizer)`, `(app)/(admin)`, `(app)/(gate)` digunakan untuk mengelompokkan halaman tanpa memengaruhi URL. Group `(app)` menandai area terproteksi; group di dalamnya tetap memakai layout/guard masing-masing role.
 
 2. **Pembagian layer**
 

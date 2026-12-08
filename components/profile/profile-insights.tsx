@@ -20,6 +20,20 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatTile } from "@/components/ui/stat-tile";
+import { AreaChart } from "@/components/charts/area-chart";
+import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
+import { SampleDataNote } from "@/components/charts/sample-data-note";
+import {
+  sampleCustomerCategories,
+  sampleCustomerSpending,
+  sampleGateStatus,
+  sampleHourlyCheckIns,
+  sampleOrganizerOrderStatus,
+  sampleOrganizerSales,
+  samplePlatformOrderStatus,
+  samplePlatformSales,
+} from "@/lib/sample-data";
+import { formatRupiahShort } from "@/lib/utils";
 import {
   getProfileInsights,
   type ProfileInsights,
@@ -121,6 +135,8 @@ export function ProfileInsights({
         })}
       </div>
 
+      <ProfileCharts role={role} />
+
       {data.notice && <Alert tone="info">{data.notice}</Alert>}
 
       <Card className="overflow-hidden">
@@ -173,5 +189,104 @@ export function ProfileInsights({
         )}
       </Card>
     </section>
+  );
+}
+
+type ProfileChartConfig = {
+  trend: { label: string; value: number }[];
+  trendTone: "green" | "blue" | "navy";
+  trendTitle: string;
+  trendDescription: string;
+  trendIsCurrency: boolean;
+  donut: DonutSlice[];
+  donutTitle: string;
+  donutLabel: string;
+  donutDescription: string;
+};
+
+const profileCharts: Record<Role, ProfileChartConfig> = {
+  customer: {
+    trend: sampleCustomerSpending,
+    trendTone: "blue",
+    trendTitle: "Tren belanja tiket",
+    trendDescription: "Total pengeluaran tiket per bulan.",
+    trendIsCurrency: true,
+    donut: sampleCustomerCategories,
+    donutTitle: "Kategori favorit",
+    donutLabel: "tiket",
+    donutDescription: "Kategori event yang paling sering dibeli.",
+  },
+  organizer: {
+    trend: sampleOrganizerSales,
+    trendTone: "green",
+    trendTitle: "Tren penjualan tiket",
+    trendDescription: "Pendapatan penjualan per periode.",
+    trendIsCurrency: true,
+    donut: sampleOrganizerOrderStatus,
+    donutTitle: "Status order",
+    donutLabel: "order",
+    donutDescription: "Komposisi order berdasarkan status.",
+  },
+  gate_staff: {
+    trend: sampleHourlyCheckIns,
+    trendTone: "blue",
+    trendTitle: "Check-in per jam",
+    trendDescription: "Distribusi check-in pada hari event.",
+    trendIsCurrency: false,
+    donut: sampleGateStatus,
+    donutTitle: "Hasil scan",
+    donutLabel: "scan",
+    donutDescription: "Hasil validasi tiket di gate.",
+  },
+  super_admin: {
+    trend: samplePlatformSales,
+    trendTone: "green",
+    trendTitle: "GMV platform",
+    trendDescription: "Nilai transaksi lunas seluruh platform.",
+    trendIsCurrency: true,
+    donut: samplePlatformOrderStatus,
+    donutTitle: "Status order",
+    donutLabel: "order",
+    donutDescription: "Komposisi order platform.",
+  },
+};
+
+/** Grafik pratinjau per role. Memakai data contoh sampai endpoint agregat tersedia. */
+function ProfileCharts({ role }: { role: Role }) {
+  const config = profileCharts[role];
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="type-label text-navy-900">{config.trendTitle}</h3>
+            <p className="mt-0.5 text-xs text-muted">{config.trendDescription}</p>
+          </div>
+          <SampleDataNote>Data contoh</SampleDataNote>
+        </div>
+        <div className="mt-4">
+          <AreaChart
+            data={config.trend}
+            tone={config.trendTone}
+            valueFormatter={config.trendIsCurrency ? formatRupiahShort : undefined}
+            title={config.trendTitle}
+          />
+        </div>
+      </Card>
+
+      <Card className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="type-label text-navy-900">{config.donutTitle}</h3>
+            <p className="mt-0.5 text-xs text-muted">{config.donutDescription}</p>
+          </div>
+          <SampleDataNote>Data contoh</SampleDataNote>
+        </div>
+        <div className="mt-4">
+          <DonutChart data={config.donut} centerLabel={config.donutLabel} />
+        </div>
+      </Card>
+    </div>
   );
 }

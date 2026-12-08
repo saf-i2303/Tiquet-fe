@@ -6,6 +6,7 @@ import { ChevronDown, LogOut, Settings, UserCog } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { LogoutForm } from "@/components/layout/logout-form";
 import { accountProfileRoutes, routes } from "@/config/routes";
+import { getPrimaryRole } from "@/lib/roles";
 import type { Role, SessionUser } from "@/types/user";
 
 /** Tujuan menu profil/pengaturan untuk tiap role. */
@@ -35,7 +36,7 @@ const destinations: Record<Role, { profile: string; settings: string }> = {
 export function ProfileMenu({ user }: { user: SessionUser }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const target = destinations[user.role] ?? destinations.customer;
+  const target = destinations[getPrimaryRole(user)] ?? destinations.customer;
 
   useEffect(() => {
     if (!open) return;

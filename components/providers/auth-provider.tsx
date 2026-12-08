@@ -16,6 +16,7 @@ import {
   getUserFromStorage,
   saveUserToStorage,
 } from "@/lib/api";
+import { withPrimaryRole } from "@/lib/roles";
 import { getCurrentUser, toSessionUser } from "@/services/authServices";
 import type { SessionUser } from "@/types/user";
 
@@ -49,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
 
       const storedUser = getUserFromStorage();
-      setUserState(storedUser);
+      setUserState(storedUser ? withPrimaryRole(storedUser) : null);
 
       // Migrasi sekali untuk sesi lama: token ada tapi data user belum tersimpan.
       // Sesi baru tidak pernah masuk ke sini, jadi tidak ada /auth/me tiap load.
@@ -75,7 +76,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const handleCleared = () => setUserState(null);
     // Sinkron antar tab saat localStorage berubah.
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === USER_STORAGE_KEY) setUserState(getUserFromStorage());
+      if (event.key === USER_STORAGE_KEY) {
+        const storedUser = getUserFromStorage();
+        setUserState(storedUser ? withPrimaryRole(storedUser) : null);
+      }
     };
 
     window.addEventListener(AUTH_CLEARED_EVENT, handleCleared);
@@ -88,8 +92,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setUser = useCallback((next: SessionUser | null) => {
-    setUserState(next);
-    if (next) saveUserToStorage(next);
+    const normalized = next ? withPrimaryRole(next) : null;
+    setUserState(normalized);
+    if (normalized) saveUserToStorage(normalized);
   }, []);
 
   const value = useMemo(

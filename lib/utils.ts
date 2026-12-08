@@ -17,14 +17,46 @@ export const formatRupiahShort = (n: number) => {
   return formatRupiah(n);
 };
 
-export const formatDate = (d: string | Date, opts?: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("id-ID", opts ?? { dateStyle: "long" }).format(new Date(d));
+/** Placeholder saat tanggal kosong/tidak valid dari backend. */
+const EMPTY_DATE = "—";
 
-export const formatDateTime = (d: string | Date) =>
-  new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(new Date(d));
+/**
+ * Ubah nilai tanggal menjadi `Date` yang valid, atau `null` bila kosong/rusak.
+ * Backend kadang tidak mengirim `created_at`, sehingga tanpa guard ini
+ * `Intl.DateTimeFormat` akan melempar `RangeError: Invalid time value`.
+ */
+function toValidDate(value: string | Date | null | undefined): Date | null {
+  if (value === null || value === undefined || value === "") return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
-export const formatTime = (d: string | Date) =>
-  new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" }).format(new Date(d));
+export const formatDate = (
+  d: string | Date | null | undefined,
+  opts?: Intl.DateTimeFormatOptions,
+) => {
+  const date = toValidDate(d);
+  if (!date) return EMPTY_DATE;
+  return new Intl.DateTimeFormat("id-ID", opts ?? { dateStyle: "long" }).format(date);
+};
+
+export const formatDateTime = (d: string | Date | null | undefined) => {
+  const date = toValidDate(d);
+  if (!date) return EMPTY_DATE;
+  return new Intl.DateTimeFormat("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+};
+
+export const formatTime = (d: string | Date | null | undefined) => {
+  const date = toValidDate(d);
+  if (!date) return EMPTY_DATE;
+  return new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+};
 
 export const initials = (name: string) =>
   name
@@ -39,9 +71,15 @@ export const percent = (value: number, total: number) =>
 
 export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-export const toDateInput = (d: string | Date) => new Date(d).toISOString().slice(0, 10);
+export const toDateInput = (d: string | Date | null | undefined) => {
+  const date = toValidDate(d);
+  return date ? date.toISOString().slice(0, 10) : "";
+};
 
-export const toDateTimeInput = (d: string | Date) => new Date(d).toISOString().slice(0, 16);
+export const toDateTimeInput = (d: string | Date | null | undefined) => {
+  const date = toValidDate(d);
+  return date ? date.toISOString().slice(0, 16) : "";
+};
 
 export const addHours = (date: Date, hours: number) =>
   new Date(date.getTime() + hours * 60 * 60 * 1000).toISOString();

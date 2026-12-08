@@ -2,12 +2,16 @@ export type CheckInResult = "valid" | "duplicate" | "invalid";
 
 export interface CheckIn {
   id: string;
-  ticketId: string;
-  eventId: string;
-  eventTitle: string;
-  holderName: string;
-  gate: string;
-  staffName: string;
-  result: CheckInResult;
+  ticketCode: string;
+  ticketName: string;
+  method: string;
   at: string;
+}
+
+/** Ringkasan tiket event untuk dashboard gate. */
+export interface GateSummary {
+  total: number;
+  checkedIn: number;
+  remaining: number;
+  voided: number;
 }

@@ -1,4 +1,5 @@
 import { api, unwrap, type QueryParams } from "@/lib/api";
+import { resolvePrimaryRole } from "@/lib/roles";
 import { defaultPlatformSettings } from "@/types/admin";
 import type { AuditLog, PlatformSettings } from "@/types/admin";
 import type { ApiResponse, Paginated } from "@/types/api";
@@ -154,7 +155,7 @@ function toUser(item: ApiUser): User {
     email: item.email,
     phone: "",
     city: "",
-    role: toRole(item.roles[0]),
+    role: resolvePrimaryRole(item.roles.map(toRole)),
     status: item.status === "suspended" ? "suspended" : "active",
     joinedAt: item.created_at ?? "",
   };
@@ -263,6 +264,8 @@ export async function getPlatformStats(): Promise<{
   grossRevenue: number;
   ticketsSold: number;
   transactions: number;
+  totalOrders: number;
+  checkedIn: number;
 }> {
   const [overview, organizers, pendingOrganizers, events] = await Promise.all([
     getAdminAnalyticsOverview().catch(() => null),
@@ -284,6 +287,8 @@ export async function getPlatformStats(): Promise<{
     grossRevenue: overview?.revenue ?? 0,
     ticketsSold: overview?.tickets_sold ?? 0,
     transactions: overview?.paid_orders ?? 0,
+    totalOrders: overview?.orders ?? 0,
+    checkedIn: overview?.checked_in ?? 0,
   };
 }
 

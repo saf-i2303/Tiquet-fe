@@ -9,21 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/input";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getApiErrorMessage, saveTokensToStorage } from "@/lib/api";
+import { resolvePostLoginPath } from "@/lib/roles";
 import { loginRequest, toSessionUser } from "@/services/authServices";
 
-const targetByRole: Record<string, string> = {
-  customer: "/events",
-  organizer: "/organizer",
-  super_admin: "/admin",
-  gate_staff: "/dashboard",
-};
-
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function safeNext(value: FormDataEntryValue | null): string {
-  const raw = typeof value === "string" ? value : "";
-  return raw.startsWith("/") && !raw.startsWith("//") ? raw : "";
-}
 
 export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
@@ -61,13 +50,12 @@ export function LoginForm({ next }: { next?: string }) {
       saveTokensToStorage(data.access_token, data.refresh_token);
       setUser(user);
 
-      // Staff gate selalu masuk ke dashboard gate. `next` (misalnya dari halaman
-      // customer) sengaja diabaikan supaya tidak kembali ke alur customer.
-      const isGateStaff =
-        user.role === "gate_staff" || Boolean(user.roles?.includes("gate_staff"));
-      const destination = isGateStaff
-        ? targetByRole.gate_staff
-        : safeNext(formData.get("next")) || next || targetByRole[user.role] || "/";
+      // `next` hanya dipakai bila masih berada di area role user. Organizer
+      // tidak boleh terlempar ke halaman customer hanya karena `next=/events`.
+      const destination = resolvePostLoginPath(
+        next || formData.get("next"),
+        user,
+      );
 
       router.push(destination);
     } catch (error) {

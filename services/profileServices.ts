@@ -299,18 +299,18 @@ async function gateInsights(): Promise<ProfileInsights> {
     events.map(async (event) => ({
       event,
       summary: await getCheckInSummary(event.id).catch(() => ({
-        valid: 0,
-        duplicate: 0,
-        invalid: 0,
         total: 0,
+        checkedIn: 0,
+        remaining: 0,
+        voided: 0,
       })),
     })),
   );
 
   const total = summaries.reduce((count, item) => count + item.summary.total, 0);
-  const checkedIn = summaries.reduce((count, item) => count + item.summary.valid, 0);
+  const checkedIn = summaries.reduce((count, item) => count + item.summary.checkedIn, 0);
   const needsReview = summaries.reduce(
-    (count, item) => count + item.summary.invalid,
+    (count, item) => count + item.summary.voided,
     0,
   );
 
@@ -348,14 +348,13 @@ async function gateInsights(): Promise<ProfileInsights> {
       title: event.title,
       subtitle: event.venueName ?? "Gate check-in",
       meta: formatDateTime(event.startAt),
-      status: `${summary.valid}/${summary.total} check-in`,
+      status: `${summary.checkedIn}/${summary.total} check-in`,
       statusTone: "green" as Tone,
       href: "/scan",
     })),
     activityTitle: "Event gate aktif",
     activityHref: "/dashboard",
     activityHrefLabel: "Dashboard scan",
-    notice: "Ringkasan gate diambil dari endpoint check-in backend.",
     source: "backend",
   };
 }

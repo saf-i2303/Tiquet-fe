@@ -7,6 +7,7 @@ import {
   saveTokensToStorage,
   unwrap,
 } from "@/lib/api";
+import { getPrimaryRole } from "@/lib/roles";
 import type {
   AuthData,
   AuthEnvelope,
@@ -86,7 +87,8 @@ export function toSessionUser(user: AuthUser): SessionUser {
     id: user.id,
     name: user.full_name,
     email: user.email,
-    role: roles[0],
+    // Role utama ditentukan prioritas, bukan urutan array dari backend.
+    role: getPrimaryRole({ role: roles[0], roles }),
     roles,
   };
 }

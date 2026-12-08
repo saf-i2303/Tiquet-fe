@@ -223,6 +223,8 @@ export async function getOrganizerStats(organizerId: string) {
     activeEvents: organizerEvents.filter((event) => event.status === "published").length,
     totalEvents: organizerEvents.length,
     transactions: overview?.paid_orders ?? 0,
+    totalOrders: overview?.orders ?? 0,
+    checkedIn: overview?.checked_in ?? 0,
     avgOrderValue: overview?.paid_orders ? Math.round(overview.revenue / overview.paid_orders) : 0,
     attendees: [] as Attendee[],
   };

@@ -1,6 +1,6 @@
 import { api, buildQuery, unwrap, type QueryParams } from "@/lib/api";
 import type { ApiResponse, Paginated } from "@/types/api";
-import type { CheckIn, CheckInResult } from "@/types/checkin";
+import type { CheckIn, CheckInResult, GateSummary } from "@/types/checkin";
 
 /* --------------------------- Backend wire types -------------------------- */
 
@@ -69,8 +69,8 @@ export interface GateTicketPreview {
 
 export interface TicketScanVerification {
   result: CheckInResult;
+  resultCode: string;
   message: string;
-  gate: string;
   at: string;
   ticket?: GateTicketPreview;
 }
@@ -81,6 +81,17 @@ function toCheckInResult(result: string): CheckInResult {
   if (result === "already_used") return "duplicate";
   return "invalid";
 }
+
+/** Alasan hasil scan dalam bahasa Indonesia, menggantikan pesan mentah backend. */
+const SCAN_MESSAGES: Record<string, string> = {
+  valid: "Check-in berhasil.",
+  already_used: "Tiket sudah pernah check-in.",
+  wrong_event: "Tiket ini untuk event lain.",
+  void: "Tiket sudah dibatalkan.",
+  event_not_active: "Event belum aktif untuk check-in.",
+  outside_window: "Check-in di luar jam yang diizinkan.",
+  invalid: "Tiket tidak valid.",
+};
 
 function toGateEvent(item: ApiGateEvent): GateEvent {
   return {
@@ -96,8 +107,8 @@ function toGateEvent(item: ApiGateEvent): GateEvent {
 function toVerification(item: ApiCheckInResult): TicketScanVerification {
   return {
     result: toCheckInResult(item.result),
-    message: item.message,
-    gate: "Gate check-in",
+    resultCode: item.result,
+    message: SCAN_MESSAGES[item.result] ?? "Tiket tidak valid.",
     at: new Date().toISOString(),
     ticket: item.ticket
       ? {
@@ -110,16 +121,12 @@ function toVerification(item: ApiCheckInResult): TicketScanVerification {
   };
 }
 
-function toCheckIn(item: ApiCheckInHistory, eventTitle = ""): CheckIn {
+function toCheckIn(item: ApiCheckInHistory): CheckIn {
   return {
     id: item.id,
-    ticketId: item.ticket_id,
-    eventId: item.event_id,
-    eventTitle,
-    holderName: item.ticket_code,
-    gate: item.method,
-    staffName: item.staff_user_id,
-    result: "valid",
+    ticketCode: item.ticket_code,
+    ticketName: item.ticket_name,
+    method: item.method === "code" ? "Kode manual" : "Scan QR",
     at: item.checked_in_at,
   };
 }
@@ -153,21 +160,16 @@ export async function checkInByCode(
   return toVerification(unwrap(response)!);
 }
 
-export async function getCheckInSummary(eventId: string): Promise<{
-  valid: number;
-  duplicate: number;
-  invalid: number;
-  total: number;
-}> {
+export async function getCheckInSummary(eventId: string): Promise<GateSummary> {
   const response = await api.get<ApiResponse<ApiGateSummary>>(
     `/gate/events/${encodeURIComponent(eventId)}/summary`,
   );
   const data = unwrap(response)!;
   return {
-    valid: data.checked_in,
-    duplicate: 0,
-    invalid: data.void_count,
     total: data.tickets_total,
+    checkedIn: data.checked_in,
+    remaining: data.remaining,
+    voided: data.void_count,
   };
 }
 
