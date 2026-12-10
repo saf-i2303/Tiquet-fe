@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { CalendarDays, Check, ShieldCheck, Ticket, X } from "lucide-react";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +17,6 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { categoryMeta, eventStatusMeta } from "@/lib/constants";
-import { sampleEventStatus, sampleTopEvents } from "@/lib/sample-data";
 import { getApiErrorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import { approveEvent, getAllEvents, rejectEvent } from "@/services/adminServices";
@@ -112,8 +110,6 @@ export default function AdminEventsPage({
       color: statusPalette[key],
     }))
     .filter((slice) => slice.value > 0);
-  const usingSampleStatus = statusSlices.length === 0;
-  const statusData = usingSampleStatus ? sampleEventStatus : statusSlices;
 
   const topRows = events
     .slice()
@@ -125,15 +121,6 @@ export default function AdminEventsPage({
       value: event.totalSold,
       hint: event.organizerName,
     }));
-  const usingSampleTop = topRows.length === 0;
-  const topData = usingSampleTop
-    ? sampleTopEvents.map((item, index) => ({
-        id: `sample-${index}`,
-        label: item.label,
-        value: item.value,
-        hint: "Data contoh",
-      }))
-    : topRows;
 
   return (
     <main>
@@ -190,13 +177,12 @@ export default function AdminEventsPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Status event
-                {usingSampleStatus && <SampleDataNote />}
               </span>
             }
             description="Distribusi event berdasarkan status moderasi."
           />
           <div className="mt-4">
-            <DonutChart data={statusData} centerLabel="event" />
+            <DonutChart data={statusSlices} centerLabel="event" />
           </div>
         </Card>
 
@@ -205,14 +191,13 @@ export default function AdminEventsPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Event paling laris
-                {usingSampleTop && <SampleDataNote />}
               </span>
             }
             description="Enam event dengan tiket terjual terbanyak."
           />
           <div className="mt-4">
             <HorizontalBarChart
-              data={topData}
+              data={topRows}
               formatValue={(value) => `${value.toLocaleString("id-ID")} tiket`}
             />
           </div>

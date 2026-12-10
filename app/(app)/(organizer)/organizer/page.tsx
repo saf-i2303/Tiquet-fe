@@ -40,15 +40,9 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { TableShell } from "@/components/ui/table-shell";
 import { eventStatusMeta, orderStatusMeta, organizerStatusMeta } from "@/lib/constants";
-import { computeTrend, ratio, seriesTotal, summarizeFinance } from "@/lib/finance";
+import { computeTrend, ratio, summarizeFinance } from "@/lib/finance";
 import { requireOrganizerId } from "@/lib/ownership";
-import {
-  sampleOrganizerFinance,
-  sampleOrganizerOrders,
-  sampleOrganizerRevenueByEvent,
-  sampleOrganizerSales,
-  sampleOrganizerTickets,
-} from "@/lib/sample-data";
+import { sampleOrganizerOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
 import {
   getOrganizer,
@@ -168,36 +162,19 @@ export default function OrganizerDashboardPage() {
     }))
     .filter((slice) => slice.value > 0);
 
-  const usingSampleSales = sales.length === 0;
-  const salesPoints = usingSampleSales
-    ? sampleOrganizerSales
-    : sales.map((point) => ({
-        label: formatDate(point.date, { day: "numeric", month: "short" }),
-        value: point.revenue,
-      }));
-  const ticketPoints = usingSampleSales
-    ? sampleOrganizerTickets
-    : sales.map((point) => ({
-        label: formatDate(point.date, { day: "numeric", month: "short" }),
-        value: point.tickets,
-      }));
+  const salesPoints = sales.map((point) => ({
+    label: formatDate(point.date, { day: "numeric", month: "short" }),
+    value: point.revenue,
+  }));
+  const ticketPoints = sales.map((point) => ({
+    label: formatDate(point.date, { day: "numeric", month: "short" }),
+    value: point.tickets,
+  }));
 
-  // Bila analytics belum mengirim angka, tampilkan deret contoh agar board tetap terbaca.
-  const usingSampleRevenue = stats.revenue === 0 && usingSampleSales;
-  const headlineRevenue = usingSampleRevenue ? seriesTotal(sampleOrganizerSales) : stats.revenue;
+  const headlineRevenue = stats.revenue;
   const trend = computeTrend(salesPoints);
 
-  const usingSampleFinance = payouts.length === 0 && usingSampleRevenue;
-  const finance = usingSampleFinance
-    ? {
-        paid: sampleOrganizerFinance.paid,
-        pending: sampleOrganizerFinance.pending,
-        balance: Math.max(
-          0,
-          headlineRevenue - sampleOrganizerFinance.paid - sampleOrganizerFinance.pending,
-        ),
-      }
-    : summarizeFinance(payouts, headlineRevenue);
+  const finance = summarizeFinance(payouts, headlineRevenue);
   const payoutProgress = ratio(finance.paid + finance.pending, headlineRevenue);
 
   const totalQuota = events.reduce((total, event) => total + event.totalQuota, 0);
@@ -206,24 +183,16 @@ export default function OrganizerDashboardPage() {
   ).length;
   const checkInRate = ratio(stats.checkedIn, stats.ticketsSold);
 
-  const hasRevenue = revenueByEvent.some((item) => item.revenue > 0);
-  const revenueRows = hasRevenue
-    ? revenueByEvent
-        .slice()
-        .sort((a, b) => b.revenue - a.revenue)
-        .slice(0, 6)
-        .map((item) => ({
-          id: item.eventId,
-          label: item.title,
-          value: item.revenue,
-          hint: `${item.tickets.toLocaleString("id-ID")} tiket terjual`,
-        }))
-    : sampleOrganizerRevenueByEvent.map((item, index) => ({
-        id: `sample-${index}`,
-        label: item.label,
-        value: item.value,
-        hint: "Data contoh",
-      }));
+  const revenueRows = revenueByEvent
+    .slice()
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 6)
+    .map((item) => ({
+      id: item.eventId,
+      label: item.title,
+      value: item.revenue,
+      hint: `${item.tickets.toLocaleString("id-ID")} tiket terjual`,
+    }));
 
   return (
     <main>
@@ -269,7 +238,6 @@ export default function OrganizerDashboardPage() {
                     {formatRupiah(headlineRevenue)}
                   </span>
                   <TrendPill value={trend} suffix="vs paruh awal" />
-                  {usingSampleRevenue && <SampleDataNote>Data contoh</SampleDataNote>}
                 </div>
                 <p className="body-copy mt-1 text-muted">
                   Total pendapatan dari order lunas di semua event.
@@ -286,7 +254,6 @@ export default function OrganizerDashboardPage() {
                   <TrendingUp className="h-4 w-4 text-navy-600" aria-hidden="true" />
                   Tren pendapatan
                 </span>
-                {usingSampleSales && <SampleDataNote />}
               </div>
               <AreaChart
                 data={salesPoints}
@@ -364,15 +331,9 @@ export default function OrganizerDashboardPage() {
                   style={{ width: `${payoutProgress}%` }}
                 />
               </div>
-              {usingSampleFinance ? (
-                <div className="mt-3">
-                  <SampleDataNote>Data contoh</SampleDataNote>
-                </div>
-              ) : (
-                <p className="mt-3 text-xs text-muted">
-                  Estimasi saldo = pendapatan dikurangi dana yang sudah atau menunggu cair.
-                </p>
-              )}
+              <p className="mt-3 text-xs text-muted">
+                Estimasi saldo = pendapatan dikurangi dana yang sudah atau menunggu cair.
+              </p>
             </div>
           </Card>
         </div>
@@ -418,7 +379,6 @@ export default function OrganizerDashboardPage() {
                 <SectionTitle icon={<Ticket className="h-4 w-4" aria-hidden="true" />}>
                   <span className="flex flex-wrap items-center gap-2">
                     Penjualan tiket
-                    {usingSampleSales && <SampleDataNote />}
                   </span>
                 </SectionTitle>
               }
@@ -463,7 +423,6 @@ export default function OrganizerDashboardPage() {
                 <SectionTitle icon={<BarChart3 className="h-4 w-4" aria-hidden="true" />}>
                   <span className="flex flex-wrap items-center gap-2">
                     Pendapatan per event
-                    {!hasRevenue && <SampleDataNote />}
                   </span>
                 </SectionTitle>
               }

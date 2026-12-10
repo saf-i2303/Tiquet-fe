@@ -1,6 +1,8 @@
-import { api, buildQuery, unwrap, type QueryParams } from "@/lib/api";
+import { api, unwrap, type QueryParams } from "@/lib/api";
 import type { ApiResponse, Paginated } from "@/types/api";
 import type { Refund } from "@/types/refund";
+import { getUsers } from "@/services/adminServices";
+import type { User } from "@/types/user";
 
 /* --------------------------- Backend wire types -------------------------- */
 
@@ -112,7 +114,8 @@ export async function createRefund(input: { orderId: string; reason: string }): 
 
 export async function getMyRefunds(params: GetRefundsParams = {}): Promise<RefundRecord[]> {
   const response = await api.get<ApiResponse<Paginated<ApiRefund>>>(
-    `/refunds${buildQuery(toQuery(params))}`,
+    "/refunds",
+    toQuery(params),
   );
   return (unwrap(response)?.items ?? []).map(toRefund);
 }
@@ -126,10 +129,18 @@ export async function getMyRefundById(id: string): Promise<RefundRecord | undefi
 /* --------------------------------- Admin --------------------------------- */
 
 export async function getRefunds(params: GetRefundsParams = {}): Promise<RefundRecord[]> {
-  const response = await api.get<ApiResponse<Paginated<ApiRefund>>>(
-    `/admin/refunds${buildQuery(toQuery(params))}`,
-  );
-  return (unwrap(response)?.items ?? []).map(toRefund);
+  const [response, users] = await Promise.all([
+    api.get<ApiResponse<Paginated<ApiRefund>>>("/admin/refunds", toQuery(params)),
+    getUsers({ limit: 100 }).catch(() => [] as User[]),
+  ]);
+  const usersById = new Map(users.map((user) => [user.id, user] as const));
+  return (unwrap(response)?.items ?? []).map((item) => {
+    const refund = toRefund(item);
+    const customer = usersById.get(item.user_id);
+    return customer
+      ? { ...refund, customerName: customer.name }
+      : refund;
+  });
 }
 
 export async function getRefundById(id: string): Promise<RefundRecord | undefined> {

@@ -6,7 +6,6 @@ import { BarChart3, Receipt, Ticket, TrendingUp, Wallet } from "lucide-react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { useAuth } from "@/components/providers/auth-provider";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -17,24 +16,14 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { categoryMeta } from "@/lib/constants";
 import { requireOrganizerId } from "@/lib/ownership";
-import {
-  sampleOrganizerCategoryRevenue,
-  sampleOrganizerRevenueByEvent,
-  sampleOrganizerSales,
-} from "@/lib/sample-data";
 import { formatRupiah, formatRupiahShort, sum } from "@/lib/utils";
 import {
   getOrganizerAnalyticsSales,
   getOrganizerEvents,
   getOrganizerRevenueByEvent,
   getOrganizerStats,
-  getOrganizerTransactions,
 } from "@/services/organizerServices";
 import type { EventWithStats } from "@/types/event";
-import type { Order } from "@/types/order";
-
-const monthLabel = (iso: string) =>
-  new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(new Date(iso));
 
 const categoryColors = ["#2563eb", "#be123c", "#6d28d9", "#0f766e", "#c2410c", "#0f172a"];
 
@@ -45,7 +34,6 @@ export default function OrganizerReportsPage() {
   const [revenueByEvent, setRevenueByEvent] = useState<
     Awaited<ReturnType<typeof getOrganizerRevenueByEvent>>
   >([]);
-  const [transactions, setTransactions] = useState<Order[]>([]);
   const [sales, setSales] = useState<
     Awaited<ReturnType<typeof getOrganizerAnalyticsSales>>["series"]
   >([]);
@@ -60,15 +48,13 @@ export default function OrganizerReportsPage() {
       getOrganizerStats(organizerId),
       getOrganizerEvents(organizerId),
       getOrganizerRevenueByEvent(organizerId),
-      getOrganizerTransactions(organizerId),
       getOrganizerAnalyticsSales({ groupBy: "month" }).catch(() => ({ series: [] })),
     ])
-      .then(([summary, eventList, revenue, orderList, salesResponse]) => {
+      .then(([summary, eventList, revenue, salesResponse]) => {
         if (!active) return;
         setStats(summary);
         setEvents(eventList);
         setRevenueByEvent(revenue);
-        setTransactions(orderList);
         setSales(salesResponse.series);
       })
       .catch(() => {
@@ -76,7 +62,6 @@ export default function OrganizerReportsPage() {
         setStats(null);
         setEvents([]);
         setRevenueByEvent([]);
-        setTransactions([]);
         setSales([]);
       })
       .finally(() => {
@@ -90,31 +75,11 @@ export default function OrganizerReportsPage() {
 
   if (isLoading || !user || isDataLoading || !stats) return null;
 
-  const paidOrders = transactions.filter((order) => order.status === "paid");
-
-  const monthly = new Map<string, { revenue: number; orders: number }>();
-  for (const order of paidOrders) {
-    const key = monthLabel(order.createdAt);
-    const current = monthly.get(key) ?? { revenue: 0, orders: 0 };
-    monthly.set(key, {
-      revenue: current.revenue + order.total,
-      orders: current.orders + 1,
-    });
-  }
-  const monthlyRows = [...monthly.entries()].sort(
-    (a, b) => new Date(`1 ${b[0]}`).getTime() - new Date(`1 ${a[0]}`).getTime(),
-  );
-
   const salesPoints = sales.map((point) => ({
     label: formatDateMonth(point.date),
     value: point.revenue,
   }));
-  const usingSampleTrend = monthlyRows.length === 0 && salesPoints.length === 0;
-  const trendPoints = usingSampleTrend
-    ? sampleOrganizerSales
-    : monthlyRows.length > 0
-      ? monthlyRows.map(([label, value]) => ({ label, value: value.revenue })).reverse()
-      : salesPoints;
+  const trendPoints = salesPoints;
 
   const categoryRows = Object.keys(categoryMeta)
     .map((category) => {
@@ -129,42 +94,30 @@ export default function OrganizerReportsPage() {
     })
     .filter((row) => row.events > 0);
 
-  const categoryTotal = sum(categoryRows.map((row) => row.revenue));
-  const usingSampleCategory = categoryTotal === 0;
-  const categorySlices: DonutSlice[] = usingSampleCategory
-    ? sampleOrganizerCategoryRevenue
-    : categoryRows
-        .filter((row) => row.revenue > 0)
-        .map((row, index) => ({
-          label: categoryMeta[row.category as keyof typeof categoryMeta]?.label ?? row.category,
-          value: row.revenue,
-          color: categoryColors[index % categoryColors.length],
-        }));
+  const categorySlices: DonutSlice[] = categoryRows
+    .filter((row) => row.revenue > 0)
+    .map((row, index) => ({
+      label: categoryMeta[row.category as keyof typeof categoryMeta]?.label ?? row.category,
+      value: row.revenue,
+      color: categoryColors[index % categoryColors.length],
+    }));
 
-  const hasRevenue = revenueByEvent.some((item) => item.revenue > 0);
-  const revenueRows = hasRevenue
-    ? revenueByEvent
-        .slice()
-        .sort((a, b) => b.revenue - a.revenue)
-        .map((item) => ({
-          id: item.eventId,
-          label: (
-            <Link
-              href={`/organizer/events/${item.eventId}`}
-              className="hover:text-navy-700"
-            >
-              {item.title}
-            </Link>
-          ),
-          value: item.revenue,
-          hint: `${item.tickets.toLocaleString("id-ID")} tiket terjual`,
-        }))
-    : sampleOrganizerRevenueByEvent.map((item, index) => ({
-        id: `sample-${index}`,
-        label: item.label,
-        value: item.value,
-        hint: "Data contoh",
-      }));
+  const revenueRows = revenueByEvent
+    .slice()
+    .sort((a, b) => b.revenue - a.revenue)
+    .map((item) => ({
+      id: item.eventId,
+      label: (
+        <Link
+          href={`/organizer/events/${item.eventId}`}
+          className="hover:text-navy-700"
+        >
+          {item.title}
+        </Link>
+      ),
+      value: item.revenue,
+      hint: `${item.tickets.toLocaleString("id-ID")} tiket terjual`,
+    }));
 
   return (
     <main>
@@ -215,7 +168,6 @@ export default function OrganizerReportsPage() {
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Tren pendapatan
-                {usingSampleTrend && <SampleDataNote />}
               </span>
             }
             description="Pendapatan dari order lunas per periode."
@@ -235,7 +187,6 @@ export default function OrganizerReportsPage() {
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Komposisi kategori
-                {usingSampleCategory && <SampleDataNote />}
               </span>
             }
             description="Kontribusi pendapatan per kategori event."
@@ -256,7 +207,6 @@ export default function OrganizerReportsPage() {
           title={
             <span className="flex flex-wrap items-center gap-2">
               Pendapatan per event
-              {!hasRevenue && <SampleDataNote />}
             </span>
           }
           description={

@@ -12,12 +12,7 @@ import type {
   OrganizerStatus,
 } from "@/types/organizer";
 import type { Order } from "@/types/order";
-import {
-  listEventCategories,
-  listOrganizerEvents,
-  toOrganizerEvent,
-} from "@/services/eventServices";
-import { listVenues } from "@/services/venueServices";
+import { enrichOrganizerEvents, listOrganizerEvents } from "@/services/eventServices";
 
 /* --------------------------- Backend wire types -------------------------- */
 
@@ -155,10 +150,11 @@ function toMemberStatus(status?: string): OrganizerMemberStatus {
 
 export async function getOrganizer(_id: string): Promise<Organizer | undefined> {
   try {
-    const [profile, documents, staff] = await Promise.all([
+    const [profile, documents, staff, overview] = await Promise.all([
       getOrganizerProfile(),
       listOrganizerDocuments().catch(() => [] as OrganizerDocumentRecord[]),
       listStaff().catch(() => [] as StaffRecord[]),
+      getOrganizerAnalyticsOverview().catch(() => undefined),
     ]);
 
     return {
@@ -187,7 +183,7 @@ export async function getOrganizer(_id: string): Promise<Organizer | undefined> 
         status: toMemberStatus(member.status),
       })),
       events: 0,
-      revenue: 0,
+      revenue: overview?.revenue ?? 0,
     };
   } catch {
     return undefined;
@@ -195,15 +191,10 @@ export async function getOrganizer(_id: string): Promise<Organizer | undefined> 
 }
 
 export async function getOrganizerEvents(_organizerId: string): Promise<EventWithStats[]> {
-  const [result, categories, venues] = await Promise.all([
-    listOrganizerEvents({ limit: 100 }),
-    listEventCategories().catch(() => []),
-    listVenues().catch(() => []),
-  ]);
-
-  return result.items
-    .map((item) => toOrganizerEvent(item, categories, venues))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const result = await listOrganizerEvents({ limit: 100 });
+  return (await enrichOrganizerEvents(result.items)).sort((a, b) =>
+    b.date.localeCompare(a.date),
+  );
 }
 
 /** Backend tidak memiliki endpoint organizer/transactions; daftar transaksi belum tersedia. */

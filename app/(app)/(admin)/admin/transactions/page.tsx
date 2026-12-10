@@ -16,9 +16,13 @@ import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { orderStatusMeta } from "@/lib/constants";
-import { sampleAdminOrders, samplePlatformSales } from "@/lib/sample-data";
+import { sampleAdminOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
-import { getAdminAnalyticsSales, getAllOrders } from "@/services/adminServices";
+import {
+  getAdminAnalyticsOverview,
+  getAdminAnalyticsSales,
+  getAllOrders,
+} from "@/services/adminServices";
 
 const statusFilters = [
   { value: "", label: "Semua" },
@@ -47,6 +51,9 @@ export default function AdminTransactionsPage({
   const [sales, setSales] = useState<
     Awaited<ReturnType<typeof getAdminAnalyticsSales>>["series"]
   >([]);
+  const [overview, setOverview] = useState<
+    Awaited<ReturnType<typeof getAdminAnalyticsOverview>> | null
+  >(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -55,17 +62,20 @@ export default function AdminTransactionsPage({
     Promise.all([
       getAllOrders(),
       getAdminAnalyticsSales({ groupBy: "day" }).catch(() => ({ series: [] })),
+      getAdminAnalyticsOverview().catch(() => null),
     ])
-      .then(([data, salesResponse]) => {
+      .then(([data, salesResponse, overviewData]) => {
         if (!active) return;
         setOrders(data);
         setSales(salesResponse.series);
+        setOverview(overviewData);
         setErrorMsg("");
       })
       .catch(() => {
         if (!active) return;
         setOrders([]);
         setSales([]);
+        setOverview(null);
         setErrorMsg("Gagal memuat data admin");
       })
       .finally(() => {
@@ -76,6 +86,7 @@ export default function AdminTransactionsPage({
     };
   }, []);
 
+  // Endpoint daftar order admin belum tersedia; tabel memakai data contoh.
   const usingSample = orders.length === 0;
   const source = usingSample ? sampleAdminOrders : orders;
 
@@ -91,13 +102,13 @@ export default function AdminTransactionsPage({
     return matchStatus && matchQuery;
   });
 
-  const paid = source.filter((order) => order.status === "paid");
-  const gmv = paid.reduce((total, order) => total + order.total, 0);
-  const tickets = paid.reduce(
-    (total, order) => total + order.items.reduce((count, item) => count + item.qty, 0),
-    0,
-  );
-  const pending = source.filter((order) => order.status === "pending").length;
+  // Angka ringkasan memakai overview analytics; jumlah order belum punya list endpoint.
+  const gmv = overview?.revenue ?? 0;
+  const totalTransactions = overview?.orders ?? source.length;
+  const tickets = overview?.tickets_sold ?? 0;
+  const pending = overview
+    ? Math.max(0, overview.orders - overview.paid_orders)
+    : source.filter((order) => order.status === "pending").length;
 
   const statusData: DonutSlice[] = statusOrder
     .map((key) => ({
@@ -107,13 +118,10 @@ export default function AdminTransactionsPage({
     }))
     .filter((slice) => slice.value > 0);
 
-  const usingSampleSales = sales.length === 0;
-  const salesPoints = usingSampleSales
-    ? samplePlatformSales
-    : sales.map((point) => ({
-        label: formatDate(point.date, { day: "numeric", month: "short" }),
-        value: point.revenue,
-      }));
+  const salesPoints = sales.map((point) => ({
+    label: formatDate(point.date, { day: "numeric", month: "short" }),
+    value: point.revenue,
+  }));
 
   return (
     <main>
@@ -144,7 +152,7 @@ export default function AdminTransactionsPage({
         />
         <StatTile
           label="Total transaksi"
-          value={source.length}
+          value={totalTransactions}
           hint="Semua status"
           icon={<Receipt className="h-4 w-4" />}
         />
@@ -170,7 +178,6 @@ export default function AdminTransactionsPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 GMV platform harian
-                {usingSampleSales && <SampleDataNote />}
               </span>
             }
             description="Total nilai transaksi lunas per hari."

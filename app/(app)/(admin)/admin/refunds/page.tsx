@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Clock, RotateCcw, XCircle } from "lucide-react";
 import { RefundStatusBadge } from "@/components/admin/refund-status-badge";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -17,7 +16,6 @@ import { TableShell } from "@/components/ui/table-shell";
 import { routes } from "@/config/routes";
 import { getApiErrorMessage } from "@/lib/api";
 import { refundStatusFilters } from "@/lib/constants";
-import { sampleRefundStatus } from "@/lib/sample-data";
 import { formatDateTime } from "@/lib/utils";
 import { getRefundStats, getRefunds } from "@/services/refund.service";
 
@@ -62,15 +60,12 @@ export default function AdminRefundsPage({
 
   const filtered = refunds;
 
-  const usingSampleStatus = stats.total === 0;
-  const statusData: DonutSlice[] = usingSampleStatus
-    ? sampleRefundStatus
-    : [
-        { label: "Diajukan", value: stats.requested, color: "#fbbf24" },
-        { label: "Disetujui", value: stats.inProgress, color: "#2563eb" },
-        { label: "Selesai", value: stats.completed, color: "#047857" },
-        { label: "Ditolak", value: stats.rejected, color: "#f87171" },
-      ].filter((slice) => slice.value > 0);
+  const statusData: DonutSlice[] = [
+    { label: "Diajukan", value: stats.requested, color: "#fbbf24" },
+    { label: "Disetujui", value: stats.inProgress, color: "#2563eb" },
+    { label: "Selesai", value: stats.completed, color: "#047857" },
+    { label: "Ditolak", value: stats.rejected, color: "#f87171" },
+  ].filter((slice) => slice.value > 0);
 
   return (
     <main>
@@ -131,7 +126,6 @@ export default function AdminRefundsPage({
           title={
             <span className="flex flex-wrap items-center gap-2">
               Komposisi status refund
-              {usingSampleStatus && <SampleDataNote />}
             </span>
           }
           description="Sebaran pengajuan refund berdasarkan status penanganan."

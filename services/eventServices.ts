@@ -2,7 +2,13 @@ import { ApiError, api, unwrap } from "@/lib/api";
 import { EVENTS_PER_PAGE, categoryMeta } from "@/lib/constants";
 import type { ApiResponse, Paginated } from "@/types/api";
 import type { Event, EventCategory, EventQuery, EventWithStats, TicketType } from "@/types/event";
-import { createTicket, listOrganizerTickets, listPublicTickets, updateTicket } from "@/services/ticketServices";
+import {
+  createTicket,
+  listAdminTickets,
+  listOrganizerTickets,
+  listPublicTickets,
+  updateTicket,
+} from "@/services/ticketServices";
 import type { TicketTypeRecord } from "@/services/ticketServices";
 import { createVenue, listVenues } from "@/services/venueServices";
 
@@ -180,6 +186,60 @@ export function toOrganizerEvent(
     tickets,
     item.id,
   );
+}
+
+/**
+ * Jalankan async mapper dengan batas konkurensi agar pengayaan statistik
+ * tiket tidak membanjiri backend saat daftar event cukup panjang.
+ */
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+
+  const workers = Array.from(
+    { length: Math.max(1, Math.min(limit, items.length)) },
+    async () => {
+      while (true) {
+        const index = cursor++;
+        if (index >= items.length) return;
+        results[index] = await mapper(items[index]);
+      }
+    },
+  );
+
+  await Promise.all(workers);
+  return results;
+}
+
+/** Lengkapi daftar event admin dengan kuota/terjual dari endpoint tiket admin. */
+export async function enrichAdminEvents(items: ApiEvent[]): Promise<EventWithStats[]> {
+  return mapWithConcurrency(items, 5, async (item) => {
+    const tickets = await listAdminTickets(item.id).catch(
+      () => [] as TicketTypeRecord[],
+    );
+    return toEvent(item, tickets);
+  });
+}
+
+/** Lengkapi daftar event organizer dengan kuota/terjual dari endpoint tiket. */
+export async function enrichOrganizerEvents(
+  items: ApiOrganizerEvent[],
+): Promise<EventWithStats[]> {
+  const [categories, venues] = await Promise.all([
+    listEventCategories().catch(() => [] as ApiCategory[]),
+    listVenues().catch(() => []),
+  ]);
+
+  return mapWithConcurrency(items, 5, async (item) => {
+    const tickets = await listOrganizerTickets(item.id).catch(
+      () => [] as TicketTypeRecord[],
+    );
+    return toOrganizerEvent(item, categories, venues, tickets);
+  });
 }
 
 export function toEventWithStats(event: Event): EventWithStats {

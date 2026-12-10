@@ -8,11 +8,20 @@ import { api, getAccessToken, unwrap } from "@/lib/api";
 import type { ApiResponse } from "@/types/api";
 import { PREVIEW_MODE } from "@/lib/preview";
 import { formatDate, formatDateTime, formatRupiah } from "@/lib/utils";
-import { getPlatformStats, getAllEvents, getPendingOrganizers } from "@/services/adminServices";
+import {
+  getAdminAnalyticsOverview,
+  getAdminAnalyticsSales,
+  getAllEvents,
+  getPendingOrganizers,
+  getPlatformStats,
+} from "@/services/adminServices";
 import { getCurrentUser, toSessionUser } from "@/services/authServices";
-import { getCheckInSummary, getGateEvents } from "@/services/checkin.service";
+import { getCheckInSummary, getCheckIns, getGateEvents } from "@/services/checkin.service";
+import { listEvents } from "@/services/eventServices";
 import { listOrders } from "@/services/order.service";
 import {
+  getOrganizerAnalyticsOverview,
+  getOrganizerAnalyticsSales,
   getOrganizerEvents,
   getOrganizerProfile,
   listStaff,
@@ -57,6 +66,24 @@ export interface ProfileActivity {
   href?: string;
 }
 
+export interface ProfileChartPoint {
+  label: string;
+  value: number;
+}
+
+export interface ProfileDonutSlice {
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface ProfileCharts {
+  trend: ProfileChartPoint[];
+  trendIsCurrency: boolean;
+  donut: ProfileDonutSlice[];
+  donutIsCurrency: boolean;
+}
+
 export interface ProfileInsights {
   stats: ProfileStat[];
   activities: ProfileActivity[];
@@ -64,7 +91,53 @@ export interface ProfileInsights {
   activityHref?: string;
   activityHrefLabel?: string;
   notice?: string;
+  charts: ProfileCharts;
   source: "backend" | "local" | "preview";
+}
+
+const EMPTY_CHARTS: ProfileCharts = {
+  trend: [],
+  trendIsCurrency: true,
+  donut: [],
+  donutIsCurrency: false,
+};
+
+const CHART_PALETTE = ["#2563eb", "#be123c", "#6d28d9", "#0f766e", "#c2410c", "#0f172a"];
+
+const monthShort = (value: string) =>
+  new Intl.DateTimeFormat("id-ID", { month: "short" }).format(new Date(value));
+
+/** Agregasi nilai per bulan, urut kronologis. */
+function monthlyPoints(
+  entries: { date: string; value: number }[],
+): ProfileChartPoint[] {
+  const buckets = new Map<string, { time: number; label: string; value: number }>();
+
+  for (const entry of entries) {
+    const date = new Date(entry.date);
+    if (Number.isNaN(date.getTime())) continue;
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const bucket = buckets.get(key) ?? {
+      time: new Date(date.getFullYear(), date.getMonth(), 1).getTime(),
+      label: monthShort(entry.date),
+      value: 0,
+    };
+    bucket.value += entry.value;
+    buckets.set(key, bucket);
+  }
+
+  return [...buckets.values()]
+    .sort((a, b) => a.time - b.time)
+    .map((bucket) => ({ label: bucket.label, value: bucket.value }));
+}
+
+/** Donut status order dari total overview (lunas vs belum lunas). */
+function orderStatusSlices(paidOrders: number, totalOrders: number): ProfileDonutSlice[] {
+  const unpaid = Math.max(0, totalOrders - paidOrders);
+  return [
+    { label: "Lunas", value: paidOrders, color: "#047857" },
+    { label: "Belum lunas", value: unpaid, color: "#fbbf24" },
+  ].filter((slice) => slice.value > 0);
 }
 
 export interface AccountRecordResult {
@@ -145,6 +218,7 @@ function emptyInsights(role: Role): ProfileInsights {
     stats: stats[role],
     activities: [],
     activityTitle: "Aktivitas akun",
+    charts: EMPTY_CHARTS,
     notice: PREVIEW_MODE
       ? "Mode preview aktif: ringkasan menampilkan nilai kosong karena tidak memanggil API."
       : "Ringkasan tersedia setelah sesi login terbaca.",
@@ -153,13 +227,42 @@ function emptyInsights(role: Role): ProfileInsights {
 }
 
 async function customerInsights(): Promise<ProfileInsights> {
-  const result = await listOrders({ page: 1, limit: 8 }).catch(() => null);
+  const [result, eventList] = await Promise.all([
+    listOrders({ page: 1, limit: 8 }).catch(() => null),
+    listEvents({ limit: 100 }).catch(() => null),
+  ]);
   const orders = result?.items ?? [];
   const paid = orders.filter((order) => order.status === "paid");
   const pending = orders.filter((order) => order.status === "pending");
   const spent = paid.reduce((total, order) => total + order.total, 0);
 
+  const categoryByEvent = new Map(
+    (eventList?.items ?? []).map(
+      (event) => [event.id, event.category?.name ?? "Lainnya"] as const,
+    ),
+  );
+  const categoryTotals = new Map<string, number>();
+  for (const order of paid) {
+    const label = categoryByEvent.get(order.eventId) ?? "Lainnya";
+    categoryTotals.set(label, (categoryTotals.get(label) ?? 0) + order.total);
+  }
+  const categoryDonut: ProfileDonutSlice[] = [...categoryTotals.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, value], index) => ({
+      label,
+      value,
+      color: CHART_PALETTE[index % CHART_PALETTE.length],
+    }));
+
   return {
+    charts: {
+      trend: monthlyPoints(
+        paid.map((order) => ({ date: order.createdAt, value: order.total })),
+      ),
+      trendIsCurrency: true,
+      donut: categoryDonut,
+      donutIsCurrency: true,
+    },
     stats: [
       {
         label: "Total pesanan",
@@ -206,16 +309,18 @@ async function customerInsights(): Promise<ProfileInsights> {
     activityHref: "/orders",
     activityHrefLabel: "Lihat semua",
     notice:
-      "Ringkasan dihitung dari 8 pesanan terakhir. Daftar e-ticket belum tersedia di backend.",
+      "Ringkasan dihitung dari 8 pesanan terakhir. Refund dapat diajukan dari halaman Riwayat refund.",
     source: "backend",
   };
 }
 
 async function organizerInsights(account: InsightAccount): Promise<ProfileInsights> {
-  const [profile, events, staff] = await Promise.all([
+  const [profile, events, staff, overview, sales] = await Promise.all([
     getOrganizerProfile().catch(() => null),
     getOrganizerEvents(account.organizerId ?? "").catch(() => [] as EventWithStats[]),
     listStaff().catch(() => [] as StaffRecord[]),
+    getOrganizerAnalyticsOverview().catch(() => undefined),
+    getOrganizerAnalyticsSales({ groupBy: "month" }).catch(() => ({ series: [] })),
   ]);
 
   const verification = statusMeta(organizerStatusMeta, profile?.verification_status);
@@ -253,6 +358,18 @@ async function organizerInsights(account: InsightAccount): Promise<ProfileInsigh
   ];
 
   return {
+    charts: {
+      trend: sales.series.map((point) => ({
+        label: monthShort(point.date),
+        value: point.revenue,
+      })),
+      trendIsCurrency: true,
+      donut: orderStatusSlices(
+        overview?.paid_orders ?? 0,
+        overview?.orders ?? 0,
+      ),
+      donutIsCurrency: false,
+    },
     stats: [
       {
         label: "Total event",
@@ -288,7 +405,7 @@ async function organizerInsights(account: InsightAccount): Promise<ProfileInsigh
     activityHref: "/organizer/events",
     activityHrefLabel: "Kelola event",
     notice:
-      "Pendapatan, transaksi, dan check-in belum tersedia di backend; ringkasan ini memakai data event, tim, dan verifikasi.",
+      "Pendapatan dan check-in dihitung dari modul analytics backend; pencairan dana dapat diajukan dari menu Keuangan.",
     source: "backend",
   };
 }
@@ -313,8 +430,36 @@ async function gateInsights(): Promise<ProfileInsights> {
     (count, item) => count + item.summary.voided,
     0,
   );
+  const remaining = summaries.reduce(
+    (count, item) => count + item.summary.remaining,
+    0,
+  );
+
+  const primaryEvent = events[0];
+  const history = primaryEvent
+    ? await getCheckIns(primaryEvent.id, { limit: 100 }).catch(() => [])
+    : [];
+  const hourlyBuckets = new Map<string, number>();
+  for (const entry of history) {
+    const date = new Date(entry.at);
+    if (Number.isNaN(date.getTime())) continue;
+    const label = `${String(date.getHours()).padStart(2, "0")}:00`;
+    hourlyBuckets.set(label, (hourlyBuckets.get(label) ?? 0) + 1);
+  }
 
   return {
+    charts: {
+      trend: [...hourlyBuckets.entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([label, value]) => ({ label, value })),
+      trendIsCurrency: false,
+      donut: [
+        { label: "Sudah check-in", value: checkedIn, color: "#047857" },
+        { label: "Belum check-in", value: remaining, color: "#fbbf24" },
+        { label: "Void", value: needsReview, color: "#f87171" },
+      ].filter((slice) => slice.value > 0),
+      donutIsCurrency: false,
+    },
     stats: [
       {
         label: "Total tiket",
@@ -360,10 +505,12 @@ async function gateInsights(): Promise<ProfileInsights> {
 }
 
 async function adminInsights(): Promise<ProfileInsights> {
-  const [platform, pending, events] = await Promise.all([
+  const [platform, pending, events, overview, sales] = await Promise.all([
     getPlatformStats().catch(() => null),
     getPendingOrganizers().catch(() => []),
     getAllEvents().catch(() => [] as EventWithStats[]),
+    getAdminAnalyticsOverview().catch(() => undefined),
+    getAdminAnalyticsSales({ groupBy: "month" }).catch(() => ({ series: [] })),
   ]);
 
   const activities: ProfileActivity[] = [
@@ -391,6 +538,18 @@ async function adminInsights(): Promise<ProfileInsights> {
   ];
 
   return {
+    charts: {
+      trend: sales.series.map((point) => ({
+        label: monthShort(point.date),
+        value: point.revenue,
+      })),
+      trendIsCurrency: true,
+      donut: orderStatusSlices(
+        overview?.paid_orders ?? 0,
+        overview?.orders ?? 0,
+      ),
+      donutIsCurrency: false,
+    },
     stats: [
       {
         label: "EO terdaftar",
@@ -422,7 +581,7 @@ async function adminInsights(): Promise<ProfileInsights> {
     activityHref: "/admin/organizers",
     activityHrefLabel: "Moderasi EO",
     notice:
-      "Manajemen pengguna, transaksi, dan audit log belum tersedia di backend; ringkasan ini memakai data organizer dan event.",
+      "Manajemen pengguna, refund, pencairan, dan audit log tersedia di menu admin terkait.",
     source: "backend",
   };
 }

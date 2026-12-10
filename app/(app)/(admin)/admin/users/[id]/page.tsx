@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { notFound } from "next/navigation";
-import { Ban, Check, Mail, MapPin, Phone, Receipt } from "lucide-react";
+import { Ban, Check, Mail, MapPin, Minus, Phone, Plus, Receipt } from "lucide-react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
@@ -15,13 +15,20 @@ import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { TableShell } from "@/components/ui/table-shell";
+import { getApiErrorMessage } from "@/lib/api";
 import { orderStatusMeta, roleMeta, userStatusMeta } from "@/lib/constants";
 import { formatDate, formatDateTime, formatRupiah } from "@/lib/utils";
 import {
+  addUserRole,
   getAllOrders,
   getOrganizersList,
   getUserById,
+  removeUserRole,
+  updateUserStatus,
 } from "@/services/adminServices";
+import type { Role } from "@/types/user";
+
+const allRoles: Role[] = ["customer", "organizer", "gate_staff", "super_admin"];
 
 export default function AdminUserDetailPage({
   params,
@@ -36,6 +43,9 @@ export default function AdminUserDetailPage({
   >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -61,6 +71,59 @@ export default function AdminUserDetailPage({
       active = false;
     };
   }, [id]);
+
+  async function handleToggleStatus() {
+    if (!user) return;
+    setBusy(true);
+    setActionError("");
+    setNotice("");
+    try {
+      const updated = await updateUserStatus(
+        user.id,
+        user.status === "active" ? "suspended" : "active",
+      );
+      setUser(updated);
+      setNotice(
+        updated.status === "suspended"
+          ? "Akun berhasil ditangguhkan."
+          : "Akun berhasil diaktifkan kembali.",
+      );
+    } catch (error) {
+      setActionError(getApiErrorMessage(error, "Gagal memperbarui status pengguna"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddRole(role: Role) {
+    if (!user) return;
+    setBusy(true);
+    setActionError("");
+    setNotice("");
+    try {
+      setUser(await addUserRole(user.id, role));
+      setNotice(`Role ${roleMeta[role]?.label ?? role} ditambahkan.`);
+    } catch (error) {
+      setActionError(getApiErrorMessage(error, "Gagal menambahkan role"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveRole(role: Role) {
+    if (!user) return;
+    setBusy(true);
+    setActionError("");
+    setNotice("");
+    try {
+      setUser(await removeUserRole(user.id, role));
+      setNotice(`Role ${roleMeta[role]?.label ?? role} dihapus.`);
+    } catch (error) {
+      setActionError(getApiErrorMessage(error, "Gagal menghapus role"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -104,28 +167,35 @@ export default function AdminUserDetailPage({
         }
         actions={
           user.role !== "super_admin" ? (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                alert("Fitur belum tersedia");
-              }}
+            <Button
+              variant={user.status === "active" ? "danger" : "outline"}
+              disabled={busy}
+              onClick={() => void handleToggleStatus()}
             >
-              <input type="hidden" name="userId" value={user.id} />
-              <Button variant={user.status === "active" ? "danger" : "outline"}>
-                {user.status === "active" ? (
-                  <>
-                    <Ban className="h-3.5 w-3.5" /> Suspend akun
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-3.5 w-3.5" /> Aktifkan akun
-                  </>
-                )}
-              </Button>
-            </form>
+              {user.status === "active" ? (
+                <>
+                  <Ban className="h-3.5 w-3.5" /> Suspend akun
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" /> Aktifkan akun
+                </>
+              )}
+            </Button>
           ) : undefined
         }
       />
+
+      {notice && (
+        <Alert tone="success" className="mb-4">
+          {notice}
+        </Alert>
+      )}
+      {actionError && (
+        <Alert tone="danger" className="mb-4">
+          {actionError}
+        </Alert>
+      )}
 
       {user.status === "suspended" && (
         <Alert tone="danger" className="mb-4">
@@ -207,6 +277,45 @@ export default function AdminUserDetailPage({
               </ButtonLink>
             </Card>
           )}
+
+          <Card className="p-5">
+            <CardHeader
+              title="Role akun"
+              description="Satu akun dapat memiliki beberapa role."
+            />
+            <div className="mt-3 space-y-2">
+              {allRoles.map((role) => {
+                const owned = (user.roles ?? [user.role]).includes(role);
+                const isLastRole = owned && (user.roles ?? [user.role]).length <= 1;
+                return (
+                  <div
+                    key={role}
+                    className="flex items-center justify-between gap-2 rounded-control border border-line bg-canvas px-3 py-2"
+                  >
+                    <StatusBadge value={role} map={roleMeta} />
+                    <Button
+                      variant={owned ? "outline" : "ghost"}
+                      size="sm"
+                      disabled={busy || isLastRole}
+                      onClick={() =>
+                        void (owned ? handleRemoveRole(role) : handleAddRole(role))
+                      }
+                    >
+                      {owned ? (
+                        <>
+                          <Minus className="h-3.5 w-3.5" /> Hapus
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5" /> Tambah
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
         </aside>
 
         <Card className="overflow-hidden">

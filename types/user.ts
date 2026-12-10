@@ -9,6 +9,8 @@ export interface User {
   phone: string;
   city: string;
   role: Role;
+  /** Semua role backend, dipakai untuk manajemen role di halaman admin. */
+  roles?: Role[];
   status: UserStatus;
   joinedAt: string;
 }

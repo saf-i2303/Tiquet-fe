@@ -4,7 +4,6 @@ import { CalendarDays, CheckCircle2, Clock, MapPin, RefreshCcw, ScanLine, Ticket
 import { useEffect, useMemo, useState } from "react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,6 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { getGateErrorMessage } from "@/lib/gate";
-import { sampleGateStatus, sampleHourlyCheckIns } from "@/lib/sample-data";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import {
   getCheckInSummary,
@@ -109,16 +107,12 @@ export default function GateDashboardPage() {
   const hourlyPoints = [...hourlyBuckets.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([label, value]) => ({ label, value }));
-  const usingSampleHourly = hourlyPoints.length === 0;
-  const hourlyData = usingSampleHourly ? sampleHourlyCheckIns : hourlyPoints;
 
   const statusSlices: DonutSlice[] = [
     { label: "Sudah check-in", value: visibleSummary.checkedIn, color: "#047857" },
     { label: "Belum check-in", value: visibleSummary.remaining, color: "#fbbf24" },
     { label: "Void", value: visibleSummary.voided, color: "#f87171" },
   ].filter((slice) => slice.value > 0);
-  const usingSampleStatus = statusSlices.length === 0;
-  const statusData = usingSampleStatus ? sampleGateStatus : statusSlices;
 
   const checkedInPercent =
     visibleSummary.total > 0
@@ -236,12 +230,11 @@ export default function GateDashboardPage() {
                 title={
                   <span className="flex flex-wrap items-center gap-2">
                     Check-in per jam
-                    {usingSampleHourly && <SampleDataNote />}
                   </span>
                 }
               />
               <div className="mt-4">
-                <AreaChart data={hourlyData} tone="blue" title="Check-in per jam" />
+                <AreaChart data={hourlyPoints} tone="blue" title="Check-in per jam" />
               </div>
             </Card>
 
@@ -250,12 +243,11 @@ export default function GateDashboardPage() {
                 title={
                   <span className="flex flex-wrap items-center gap-2">
                     Status tiket
-                    {usingSampleStatus && <SampleDataNote />}
                   </span>
                 }
               />
               <div className="mt-4">
-                <DonutChart data={statusData} centerLabel="tiket" />
+                <DonutChart data={statusSlices} centerLabel="tiket" />
               </div>
             </Card>
           </div>

@@ -1,24 +1,56 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Banknote } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
+import { getApiErrorMessage } from "@/lib/api";
 import { formatRupiah } from "@/lib/utils";
+import { requestOrganizerPayout } from "@/services/organizerServices";
 
 export function PayoutRequestForm({ available }: { available: number }) {
-  function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
+  const router = useRouter();
+  const [errorMsg, setErrorMsg] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    const data = new FormData(formEvent.currentTarget);
+    const form = formEvent.currentTarget;
+    const data = new FormData(form);
     const amount = Number(data.get("amount"));
+    const bankName = String(data.get("bankName") ?? "").trim();
+    const bankAccountNumber = String(data.get("bankAccountNumber") ?? "").trim();
+    const accountName = String(data.get("accountName") ?? "").trim();
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      window.alert("Nominal pencairan harus lebih dari 0.");
+      setErrorMsg("Nominal pencairan harus lebih dari 0.");
+      return;
+    }
+    if (!bankName || !bankAccountNumber || !accountName) {
+      setErrorMsg("Nama bank, nomor rekening, dan nama pemilik rekening wajib diisi.");
       return;
     }
 
-    window.alert("Fitur belum tersedia");
+    setErrorMsg("");
+    setSubmitting(true);
+    try {
+      await requestOrganizerPayout({
+        amount,
+        bankName,
+        bankAccountNumber,
+        accountName,
+      });
+      form.reset();
+      router.push("/organizer/payouts?requested=1");
+      router.refresh();
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, "Gagal mengirim pengajuan pencairan."));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -29,6 +61,8 @@ export function PayoutRequestForm({ available }: { available: number }) {
           Saldo tersedia: <span className="font-semibold text-navy-900">{formatRupiah(available)}</span>.
           Biaya pencairan 3%.
         </p>
+
+        {errorMsg && <Alert tone="danger">{errorMsg}</Alert>}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Periode" htmlFor="period">
@@ -58,12 +92,43 @@ export function PayoutRequestForm({ available }: { available: number }) {
               defaultValue={available}
             />
           </Field>
+
+          <Field label="Nama bank" htmlFor="bankName">
+            <Input
+              id="bankName"
+              name="bankName"
+              placeholder="BCA / Mandiri / BNI"
+              autoComplete="organization"
+              required
+            />
+          </Field>
+
+          <Field label="Nomor rekening" htmlFor="bankAccountNumber">
+            <Input
+              id="bankAccountNumber"
+              name="bankAccountNumber"
+              inputMode="numeric"
+              placeholder="1234567890"
+              required
+            />
+          </Field>
+
+          <Field label="Nama pemilik rekening" htmlFor="accountName" className="sm:col-span-2">
+            <Input
+              id="accountName"
+              name="accountName"
+              placeholder="Nama sesuai buku rekening"
+              autoComplete="name"
+              required
+            />
+          </Field>
         </div>
       </Card>
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={available <= 0}>
-          <Banknote className="h-4 w-4" aria-hidden="true" /> Ajukan pencairan
+        <Button type="submit" disabled={available <= 0 || submitting}>
+          <Banknote className="h-4 w-4" aria-hidden="true" />
+          {submitting ? "Mengirim..." : "Ajukan pencairan"}
         </Button>
       </div>
     </form>

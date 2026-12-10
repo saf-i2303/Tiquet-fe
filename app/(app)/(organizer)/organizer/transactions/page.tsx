@@ -18,9 +18,13 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { orderStatusMeta } from "@/lib/constants";
 import { requireOrganizerId } from "@/lib/ownership";
-import { sampleOrganizerOrders, sampleOrganizerSales } from "@/lib/sample-data";
+import { sampleOrganizerOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiahShort } from "@/lib/utils";
-import { getOrganizerTransactions } from "@/services/organizerServices";
+import {
+  getOrganizerAnalyticsSales,
+  getOrganizerStats,
+  getOrganizerTransactions,
+} from "@/services/organizerServices";
 import type { Order } from "@/types/order";
 
 const statusFilters = [
@@ -48,6 +52,10 @@ export default function OrganizerTransactionsPage({
   const { status = "", q = "" } = use(searchParams);
   const { user, isLoading } = useAuth();
   const [transactions, setTransactions] = useState<Order[]>([]);
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof getOrganizerStats>> | null>(null);
+  const [sales, setSales] = useState<
+    Awaited<ReturnType<typeof getOrganizerAnalyticsSales>>["series"]
+  >([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
 
   useEffect(() => {
@@ -55,12 +63,22 @@ export default function OrganizerTransactionsPage({
     let active = true;
     const organizerId = requireOrganizerId(user);
 
-    getOrganizerTransactions(organizerId)
-      .then((data) => {
-        if (active) setTransactions(data);
+    Promise.all([
+      getOrganizerTransactions(organizerId),
+      getOrganizerStats(organizerId),
+      getOrganizerAnalyticsSales({ groupBy: "day" }).catch(() => ({ series: [] })),
+    ])
+      .then(([data, summary, salesResponse]) => {
+        if (!active) return;
+        setTransactions(data);
+        setStats(summary);
+        setSales(salesResponse.series);
       })
       .catch(() => {
-        if (active) setTransactions([]);
+        if (!active) return;
+        setTransactions([]);
+        setStats(null);
+        setSales([]);
       })
       .finally(() => {
         if (active) setIsDataLoading(false);
@@ -89,12 +107,11 @@ export default function OrganizerTransactionsPage({
     return matchStatus && matchQuery;
   });
 
-  const paid = source.filter((order) => order.status === "paid");
-  const revenue = paid.reduce((total, order) => total + order.total, 0);
-  const tickets = paid.reduce(
-    (total, order) => total + order.items.reduce((count, item) => count + item.qty, 0),
-    0,
-  );
+  // Ringkasan memakai analytics; daftar order organizer belum punya endpoint.
+  const totalTransactions = stats?.totalOrders ?? source.length;
+  const paidCount = stats?.transactions ?? source.filter((order) => order.status === "paid").length;
+  const revenue = stats?.revenue ?? 0;
+  const tickets = stats?.ticketsSold ?? 0;
 
   const statusData: DonutSlice[] = statusOrder
     .map((key) => ({
@@ -104,22 +121,10 @@ export default function OrganizerTransactionsPage({
     }))
     .filter((slice) => slice.value > 0);
 
-  const buckets = new Map<string, { time: number; label: string; value: number }>();
-  for (const order of paid) {
-    const date = new Date(order.createdAt);
-    const key = date.toISOString().slice(0, 10);
-    const bucket = buckets.get(key) ?? {
-      time: date.getTime(),
-      label: formatDate(order.createdAt, { day: "numeric", month: "short" }),
-      value: 0,
-    };
-    bucket.value += order.total;
-    buckets.set(key, bucket);
-  }
-  const trendPoints = [...buckets.values()]
-    .sort((a, b) => a.time - b.time)
-    .map((bucket) => ({ label: bucket.label, value: bucket.value }));
-  const trendData = trendPoints.length === 0 ? sampleOrganizerSales : trendPoints;
+  const trendPoints = sales.map((point) => ({
+    label: formatDate(point.date, { day: "numeric", month: "short" }),
+    value: point.revenue,
+  }));
 
   return (
     <main>
@@ -137,13 +142,13 @@ export default function OrganizerTransactionsPage({
       <div className="stat-grid mb-6">
         <StatTile
           label="Total transaksi"
-          value={source.length}
+          value={totalTransactions}
           hint="Semua status"
           icon={<Receipt className="h-4 w-4" />}
         />
         <StatTile
           label="Transaksi lunas"
-          value={paid.length}
+          value={paidCount}
           hint="Pembayaran terverifikasi"
           tone="green"
         />
@@ -168,14 +173,13 @@ export default function OrganizerTransactionsPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Tren transaksi lunas
-                {trendPoints.length === 0 && <SampleDataNote />}
               </span>
             }
             description="Nilai transaksi lunas per hari."
           />
           <div className="mt-4">
             <AreaChart
-              data={trendData}
+              data={trendPoints}
               tone="green"
               valueFormatter={formatRupiahShort}
               title="Tren transaksi lunas organizer"

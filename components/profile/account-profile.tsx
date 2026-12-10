@@ -20,10 +20,10 @@ import { Field, Input } from "@/components/ui/input";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { useAuth } from "@/components/providers/auth-provider";
 import { roleMeta as roleBadgeMeta } from "@/lib/constants";
-import { getUserFromStorage, saveUserToStorage } from "@/lib/api";
+import { getUserFromStorage, saveUserToStorage, getApiErrorMessage } from "@/lib/api";
 import { PREVIEW_MODE, previewSession } from "@/lib/preview";
 import { cn } from "@/lib/utils";
-import { fetchAccountRecord } from "@/services/profileServices";
+import { fetchAccountRecord, updateCurrentUserProfile } from "@/services/profileServices";
 import type { Role, SessionUser } from "@/types/user";
 
 type RoleCopy = {
@@ -118,6 +118,7 @@ export function AccountProfile({
   const RoleIcon = copy.icon;
   const [savedLocally, setSavedLocally] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [saving, setSaving] = useState(false);
   const [dataSource, setDataSource] = useState<"database" | "local">("local");
 
   // Ref menjaga effect tidak mengulang fetch setelah setUser memicu render ulang.
@@ -141,7 +142,7 @@ export function AccountProfile({
     };
   }, [session, setUser]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
@@ -152,19 +153,29 @@ export function AccountProfile({
       return;
     }
 
-    if (session) {
-      const updated: SessionUser = {
-        ...session,
-        name,
-        phone: String(formData.get("phone") ?? "") || undefined,
-        city: String(formData.get("city") ?? "") || undefined,
-      };
-      saveUserToStorage(updated);
-      setUser(updated);
-    }
-
     setErrorMsg("");
-    setSavedLocally(true);
+    setSavedLocally(false);
+    setSaving(true);
+    try {
+      if (session && !PREVIEW_MODE) {
+        await updateCurrentUserProfile(name);
+      }
+      if (session) {
+        const updated: SessionUser = {
+          ...session,
+          name,
+          phone: String(formData.get("phone") ?? "") || undefined,
+          city: String(formData.get("city") ?? "") || undefined,
+        };
+        saveUserToStorage(updated);
+        setUser(updated);
+      }
+      setSavedLocally(true);
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, "Gagal menyimpan profil. Coba lagi."));
+    } finally {
+      setSaving(false);
+    }
   }
 
   const shortId = session?.id ? `${session.id.slice(0, 8)}…` : "-";
@@ -239,7 +250,9 @@ export function AccountProfile({
         <Alert tone="success">Perubahan profil berhasil disimpan.</Alert>
       )}
       {(error || errorMsg) && (
-        <Alert tone="danger">Nama minimal 2 karakter. Coba lagi.</Alert>
+        <Alert tone="danger">
+          {errorMsg || "Nama minimal 2 karakter. Coba lagi."}
+        </Alert>
       )}
 
       <div className="grid gap-5 lg:grid-cols-[300px_1fr]">
@@ -337,7 +350,9 @@ export function AccountProfile({
               />
             </Field>
             <div className="flex justify-end sm:col-span-2">
-              <Button type="submit">Simpan perubahan</Button>
+              <Button type="submit" disabled={saving}>
+                {saving ? "Menyimpan..." : "Simpan perubahan"}
+              </Button>
             </div>
           </form>
 

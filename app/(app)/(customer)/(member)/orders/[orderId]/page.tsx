@@ -143,6 +143,11 @@ export default function OrderDetailPage() {
                 <TicketIcon className="h-3.5 w-3.5" /> Lihat tiket
               </ButtonLink>
             )}
+            {order.status === "paid" && (
+              <ButtonLink href="/refunds" variant="outline" size="sm">
+                Ajukan refund
+              </ButtonLink>
+            )}
           </>
         }
       />

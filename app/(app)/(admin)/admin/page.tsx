@@ -34,16 +34,8 @@ import {
   orderStatusMeta,
   organizerStatusMeta,
 } from "@/lib/constants";
-import { computeTrend, ratio, seriesTotal, summarizeFinance } from "@/lib/finance";
-import {
-  sampleAdminFinance,
-  sampleAdminOrders,
-  sampleCategoryShare,
-  samplePlatformSales,
-  samplePlatformTickets,
-  sampleTopEvents,
-  sampleTopOrganizerTickets,
-} from "@/lib/sample-data";
+import { computeTrend, ratio, summarizeFinance } from "@/lib/finance";
+import { sampleAdminOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
 import {
   getAdminAnalyticsSales,
@@ -158,43 +150,24 @@ export default function AdminDashboardPage() {
     }))
     .filter((slice) => slice.value > 0);
 
-  const usingSampleSales = sales.length === 0;
-  const salesPoints = usingSampleSales
-    ? samplePlatformSales
-    : sales.map((point) => ({
-        label: formatDate(point.date, { day: "numeric", month: "short" }),
-        value: point.revenue,
-      }));
-  const ticketPoints = usingSampleSales
-    ? samplePlatformTickets
-    : sales.map((point) => ({
-        label: formatDate(point.date, { day: "numeric", month: "short" }),
-        value: point.tickets,
-      }));
+  const salesPoints = sales.map((point) => ({
+    label: formatDate(point.date, { day: "numeric", month: "short" }),
+    value: point.revenue,
+  }));
+  const ticketPoints = sales.map((point) => ({
+    label: formatDate(point.date, { day: "numeric", month: "short" }),
+    value: point.tickets,
+  }));
 
-  const usingSampleRevenue = stats.grossRevenue === 0 && usingSampleSales;
-  const headlineRevenue = usingSampleRevenue ? seriesTotal(samplePlatformSales) : stats.grossRevenue;
+  const headlineRevenue = stats.grossRevenue;
   const trend = computeTrend(salesPoints);
 
-  const usingSamplePayouts = payouts.length === 0 && usingSampleRevenue;
-  const finance = usingSamplePayouts
-    ? {
-        paid: sampleAdminFinance.paid,
-        pending: sampleAdminFinance.pending,
-        balance: Math.max(
-          0,
-          headlineRevenue - sampleAdminFinance.paid - sampleAdminFinance.pending,
-        ),
-      }
-    : summarizeFinance(payouts, headlineRevenue);
+  const finance = summarizeFinance(payouts, headlineRevenue);
   const payoutProgress = ratio(finance.paid + finance.pending, headlineRevenue);
 
-  const usingSampleRefunds = refunds.length === 0 && usingSampleRevenue;
-  const refundedTotal = usingSampleRefunds
-    ? sampleAdminFinance.refunded
-    : refunds
-        .filter((refund) => refund.status === "refunded")
-        .reduce((total, refund) => total + refund.amount, 0);
+  const refundedTotal = refunds
+    .filter((refund) => refund.status === "refunded")
+    .reduce((total, refund) => total + refund.amount, 0);
   const pendingRefundCount = refunds.filter(
     (refund) => refund.status === "requested" || refund.status === "approved",
   ).length;
@@ -212,8 +185,6 @@ export default function AdminDashboardPage() {
       color: categoryColors[index % categoryColors.length],
     }))
     .filter((slice) => slice.value > 0);
-  const usingSampleCategory = categoryData.length === 0;
-  const categoryChartData = usingSampleCategory ? sampleCategoryShare : categoryData;
 
   const topEvents = allEvents
     .slice()
@@ -225,16 +196,6 @@ export default function AdminDashboardPage() {
       value: event.totalSold,
       hint: event.organizerName,
     }));
-  const topEventRows =
-    topEvents.length > 0
-      ? topEvents
-      : sampleTopEvents.map((item, index) => ({
-          id: `sample-${index}`,
-          label: item.label,
-          value: item.value,
-          hint: "Data contoh",
-        }));
-  const usingSampleTopEvents = topEvents.length === 0;
 
   const organizerCounts = new Map<string, number>();
   for (const event of allEvents) {
@@ -252,16 +213,6 @@ export default function AdminDashboardPage() {
       value,
       hint: "tiket terjual",
     }));
-  const usingSampleTopOrganizers =
-    topOrganizers.length === 0 || topOrganizers.every((item) => item.value === 0);
-  const organizerChartData = usingSampleTopOrganizers
-    ? sampleTopOrganizerTickets.map((item, index) => ({
-        id: `sample-organizer-${index}`,
-        label: item.label,
-        value: item.value,
-        hint: "Data contoh",
-      }))
-    : topOrganizers;
 
   return (
     <main>
@@ -297,7 +248,6 @@ export default function AdminDashboardPage() {
                   {formatRupiah(headlineRevenue)}
                 </span>
                 <TrendPill value={trend} suffix="vs paruh awal" />
-                {usingSampleRevenue && <SampleDataNote>Data contoh</SampleDataNote>}
               </div>
               <p className="body-copy mt-1 text-muted">
                 GMV dari seluruh order lunas lintas organizer.
@@ -311,7 +261,6 @@ export default function AdminDashboardPage() {
           <div className="mt-5">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <span className="type-label text-navy-900">GMV harian</span>
-              {usingSampleSales && <SampleDataNote />}
             </div>
             <AreaChart
               data={salesPoints}
@@ -363,16 +312,9 @@ export default function AdminDashboardPage() {
                 style={{ width: `${payoutProgress}%` }}
               />
             </div>
-            {(usingSamplePayouts || usingSampleRefunds) ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {usingSamplePayouts && <SampleDataNote>Pencairan contoh</SampleDataNote>}
-                {usingSampleRefunds && <SampleDataNote>Refund contoh</SampleDataNote>}
-              </div>
-            ) : (
-              <p className="mt-3 text-xs text-muted">
-                {pendingRefundCount} pengajuan refund masih perlu ditinjau.
-              </p>
-            )}
+            <p className="mt-3 text-xs text-muted">
+              {pendingRefundCount} pengajuan refund masih perlu ditinjau.
+            </p>
           </div>
         </Card>
       </div>
@@ -433,13 +375,12 @@ export default function AdminDashboardPage() {
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Distribusi kategori
-                {usingSampleCategory && <SampleDataNote />}
               </span>
             }
             description="Jumlah event per kategori."
           />
           <div className="mt-4">
-            <DonutChart data={categoryChartData} centerLabel="event" />
+            <DonutChart data={categoryData} centerLabel="event" />
           </div>
         </Card>
       </div>
@@ -450,14 +391,13 @@ export default function AdminDashboardPage() {
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Event paling laris
-                {usingSampleTopEvents && <SampleDataNote />}
               </span>
             }
             description="Enam event dengan tiket terjual terbanyak."
           />
           <div className="mt-4">
             <HorizontalBarChart
-              data={topEventRows}
+              data={topEvents}
               formatValue={(value) => `${value.toLocaleString("id-ID")} tiket`}
             />
           </div>
@@ -468,14 +408,13 @@ export default function AdminDashboardPage() {
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Organizer teratas
-                {usingSampleTopOrganizers && <SampleDataNote />}
               </span>
             }
             description="Organizer dengan tiket terjual terbanyak."
           />
           <div className="mt-4">
             <HorizontalBarChart
-              data={organizerChartData}
+              data={topOrganizers}
               formatValue={(value) => `${value.toLocaleString("id-ID")} tiket`}
             />
           </div>
@@ -487,7 +426,6 @@ export default function AdminDashboardPage() {
           title={
             <span className="flex flex-wrap items-center gap-2">
               Penjualan tiket harian
-              {usingSampleSales && <SampleDataNote />}
             </span>
           }
           description="Jumlah tiket terjual per hari di seluruh platform."

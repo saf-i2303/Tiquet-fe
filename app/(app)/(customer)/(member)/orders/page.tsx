@@ -87,6 +87,11 @@ export default function OrdersPage({
         kicker="Transaksi"
         title="Riwayat transaksi"
         subtitle="Pantau status pembayaran dan buka detail order kapan saja."
+        action={
+          <ButtonLink href="/refunds" variant="outline" size="sm">
+            Riwayat refund
+          </ButtonLink>
+        }
       />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">

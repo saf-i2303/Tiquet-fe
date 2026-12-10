@@ -19,8 +19,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
-import { sampleAuditActors, sampleAuditVolume } from "@/lib/sample-data";
 import { formatDate, formatDateTime, toDateInput } from "@/lib/utils";
 import { getAuditLogs } from "@/services/adminServices";
 import type { AuditLog } from "@/types/admin";
@@ -125,8 +123,6 @@ export default function AdminActivityPage({
     },
     { label: "Sistem", value: systemCount, color: "#2563eb" },
   ].filter((slice) => slice.value > 0);
-  const usingSampleActor = actorData.length === 0;
-  const actorChart = usingSampleActor ? sampleAuditActors : actorData;
 
   const volumeBuckets = new Map<string, number>();
   for (const log of filtered) {
@@ -140,8 +136,7 @@ export default function AdminActivityPage({
       label: formatDate(`${day}T00:00:00`, { day: "numeric", month: "short" }),
       value,
     }));
-  const usingSampleVolume = volumePoints.length === 0;
-  const volumeData = usingSampleVolume ? sampleAuditVolume : volumePoints;
+  const volumeData = volumePoints;
 
   return (
     <main>
@@ -197,13 +192,12 @@ export default function AdminActivityPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Aktivitas per aktor
-                {usingSampleActor && <SampleDataNote />}
               </span>
             }
             description="Sebaran jejak audit berdasarkan pelaku."
           />
           <div className="mt-4">
-            <DonutChart data={actorChart} centerLabel="aktivitas" />
+            <DonutChart data={actorData} centerLabel="aktivitas" />
           </div>
         </Card>
 
@@ -212,7 +206,6 @@ export default function AdminActivityPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Volume aktivitas harian
-                {usingSampleVolume && <SampleDataNote />}
               </span>
             }
             description="Jumlah aksi tercatat per hari."

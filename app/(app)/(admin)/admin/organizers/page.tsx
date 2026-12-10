@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { BadgeCheck, Building2, FileText, ShieldCheck, Users } from "lucide-react";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,7 +17,6 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { organizerStatusMeta } from "@/lib/constants";
-import { sampleOrganizerStatus, sampleTopOrganizers } from "@/lib/sample-data";
 import { getApiErrorMessage } from "@/lib/api";
 import { formatDate, formatRupiah, formatRupiahShort } from "@/lib/utils";
 import {
@@ -115,8 +113,6 @@ export default function AdminOrganizersPage({
       color: statusPalette[key],
     }))
     .filter((slice) => slice.value > 0);
-  const usingSampleStatus = statusSlices.length === 0;
-  const statusData = usingSampleStatus ? sampleOrganizerStatus : statusSlices;
 
   const topRows = organizers
     .filter((organizer) => organizer.revenue > 0)
@@ -129,15 +125,6 @@ export default function AdminOrganizersPage({
       value: organizer.revenue,
       hint: `${organizer.events} event · ${organizer.city}`,
     }));
-  const usingSampleTop = topRows.length === 0;
-  const topData = usingSampleTop
-    ? sampleTopOrganizers.map((item, index) => ({
-        id: `sample-${index}`,
-        label: item.label,
-        value: item.value,
-        hint: "Data contoh",
-      }))
-    : topRows;
 
   return (
     <main>
@@ -194,13 +181,12 @@ export default function AdminOrganizersPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Status verifikasi organizer
-                {usingSampleStatus && <SampleDataNote />}
               </span>
             }
             description="Distribusi organizer berdasarkan status verifikasi."
           />
           <div className="mt-4">
-            <DonutChart data={statusData} centerLabel="organizer" />
+            <DonutChart data={statusSlices} centerLabel="organizer" />
           </div>
         </Card>
 
@@ -209,13 +195,12 @@ export default function AdminOrganizersPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 GMV per organizer
-                {usingSampleTop && <SampleDataNote />}
               </span>
             }
             description="Organizer dengan kontribusi GMV terbesar."
           />
           <div className="mt-4">
-            <HorizontalBarChart data={topData} formatValue={formatRupiahShort} />
+            <HorizontalBarChart data={topRows} formatValue={formatRupiahShort} />
           </div>
         </Card>
       </div>

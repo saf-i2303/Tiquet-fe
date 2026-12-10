@@ -12,7 +12,7 @@ import type {
 } from "@/types/organizer";
 import type { Order } from "@/types/order";
 import type { Role, User } from "@/types/user";
-import { toEvent } from "@/services/eventServices";
+import { enrichAdminEvents } from "@/services/eventServices";
 import type { ApiEvent } from "@/services/eventServices";
 
 export interface PayoutWithOrganizer extends OrganizerPayout {
@@ -28,6 +28,7 @@ export interface AdminOrganizerDocument {
 
 export interface AdminOrganizerRecord {
   id: string;
+  owner_user_id?: string;
   name: string;
   description?: string;
   contact_email?: string;
@@ -149,13 +150,15 @@ function toRole(value?: string): Role {
 }
 
 function toUser(item: ApiUser): User {
+  const roles = item.roles.map(toRole);
   return {
     id: item.id,
     name: item.full_name,
     email: item.email,
     phone: "",
     city: "",
-    role: resolvePrimaryRole(item.roles.map(toRole)),
+    role: resolvePrimaryRole(roles),
+    roles,
     status: item.status === "suspended" ? "suspended" : "active",
     joinedAt: item.created_at ?? "",
   };
@@ -195,11 +198,22 @@ function toPayout(item: ApiPayout): AdminPayoutRecord {
   };
 }
 
-function toAuditLog(item: ApiAuditLog): AuditLog {
+function toAuditLog(
+  item: ApiAuditLog,
+  roleByEmail?: Map<string, Role>,
+): AuditLog {
+  const role = item.actor_email
+    ? roleByEmail?.get(item.actor_email.toLowerCase())
+    : undefined;
   return {
     id: item.id,
     actor: item.actor_email ?? "System",
-    actorRole: "",
+    actorRole:
+      role === "super_admin"
+        ? "Super Admin"
+        : role === "organizer"
+          ? "Organizer"
+          : "",
     action: item.action,
     target: [item.entity_type, item.entity_id].filter(Boolean).join(" ") || "-",
     at: item.created_at,
@@ -234,23 +248,34 @@ function toOrganizerDocument(item: AdminOrganizerDocument): OrganizerDocument {
   };
 }
 
-function toOrganizer(item: AdminOrganizerRecord): Organizer {
+function toOrganizer(
+  item: AdminOrganizerRecord,
+  extras: { owner?: User; events?: number; revenue?: number } = {},
+): Organizer {
   return {
     id: item.id,
     name: item.name,
-    ownerName: "",
-    email: item.contact_email ?? "",
+    ownerName: extras.owner?.name ?? "",
+    email: item.contact_email ?? extras.owner?.email ?? "",
     phone: item.contact_phone ?? "",
-    city: "",
+    city: extras.owner?.city ?? "",
     description: item.description ?? "",
     status: toOrganizerStatus(item.verification_status),
     joinedAt: item.created_at ?? "",
     verifiedAt: item.verified_at,
     documents: (item.documents ?? []).map(toOrganizerDocument),
     members: [],
-    events: 0,
-    revenue: 0,
+    events: extras.events ?? 0,
+    revenue: extras.revenue ?? 0,
   };
+}
+
+/** GMV estimasi dari harga tiket x jumlah terjual (endpoint tiket sudah menyimpan keduanya). */
+function eventGrossValue(event: EventWithStats): number {
+  return event.ticketTypes.reduce(
+    (total, ticket) => total + ticket.price * ticket.sold,
+    0,
+  );
 }
 
 /* ------------------------ Ringkasan dan data UI ------------------------ */
@@ -344,18 +369,46 @@ export async function removeUserRole(id: string, role: Role): Promise<User> {
 }
 
 export async function getOrganizersList(): Promise<Organizer[]> {
-  const result = await listAdminOrganizers({ limit: 100 });
-  return result.items.map(toOrganizer);
+  const [result, users, events] = await Promise.all([
+    listAdminOrganizers({ limit: 100 }),
+    getUsers({ limit: 100 }).catch(() => [] as User[]),
+    getAllEvents().catch(() => [] as EventWithStats[]),
+  ]);
+
+  const usersById = new Map(users.map((user) => [user.id, user] as const));
+  const eventStats = new Map<string, { events: number; revenue: number }>();
+  for (const event of events) {
+    if (!event.organizerId) continue;
+    const current = eventStats.get(event.organizerId) ?? { events: 0, revenue: 0 };
+    current.events += 1;
+    current.revenue += eventGrossValue(event);
+    eventStats.set(event.organizerId, current);
+  }
+
+  return result.items.map((item) => {
+    const stats = eventStats.get(item.id);
+    return toOrganizer(item, {
+      owner: item.owner_user_id ? usersById.get(item.owner_user_id) : undefined,
+      events: stats?.events ?? 0,
+      revenue: stats?.revenue ?? 0,
+    });
+  });
 }
 
 export async function getPendingOrganizers(): Promise<Organizer[]> {
   const result = await listAdminOrganizers({ status: "pending", limit: 100 });
-  return result.items.map(toOrganizer).filter((item) => item.status === "pending");
+  return result.items
+    .map((item) => toOrganizer(item))
+    .filter((item) => item.status === "pending");
 }
 
 export async function getOrganizerById(id: string): Promise<Organizer | undefined> {
   try {
-    return toOrganizer(await getAdminOrganizer(id));
+    const item = await getAdminOrganizer(id);
+    const owner = item.owner_user_id
+      ? await getUserById(item.owner_user_id).catch(() => undefined)
+      : undefined;
+    return toOrganizer(item, { owner });
   } catch {
     return undefined;
   }
@@ -363,7 +416,9 @@ export async function getOrganizerById(id: string): Promise<Organizer | undefine
 
 export async function getAllEvents(): Promise<EventWithStats[]> {
   const result = await listAdminEvents({ limit: 100 });
-  return result.items.map((item) => toEvent(item)).sort((a, b) => b.date.localeCompare(a.date));
+  return (await enrichAdminEvents(result.items)).sort((a, b) =>
+    b.date.localeCompare(a.date),
+  );
 }
 
 /** Backend tidak memiliki endpoint admin/orders; order admin belum tersedia. */
@@ -381,11 +436,20 @@ export interface GetAdminPayoutsParams {
 export async function getPayoutsList(
   params: GetAdminPayoutsParams = {},
 ): Promise<AdminPayoutRecord[]> {
-  const response = await api.get<ApiResponse<Paginated<ApiPayout>>>(
-    "/admin/payouts",
-    { ...params, status: toWirePayoutStatus(params.status) } as QueryParams,
+  const [response, organizers] = await Promise.all([
+    api.get<ApiResponse<Paginated<ApiPayout>>>(
+      "/admin/payouts",
+      { ...params, status: toWirePayoutStatus(params.status) } as QueryParams,
+    ),
+    listAdminOrganizers({ limit: 100 }).catch(() => null),
+  ]);
+  const names = new Map(
+    (organizers?.items ?? []).map((item) => [item.id, item.name] as const),
   );
-  return (unwrap(response)?.items ?? []).map(toPayout);
+  return (unwrap(response)?.items ?? []).map((item) => ({
+    ...toPayout(item),
+    organizerName: names.get(item.organizer_id) ?? "",
+  }));
 }
 
 export async function getPayoutById(id: string): Promise<AdminPayoutRecord | undefined> {
@@ -438,11 +502,44 @@ export async function getAuditLogs(
     page: filter.page,
     limit: filter.limit,
   };
-  const response = await api.get<ApiResponse<Paginated<ApiAuditLog>>>(
-    "/admin/activity",
-    query,
+  const [response, users] = await Promise.all([
+    api.get<ApiResponse<Paginated<ApiAuditLog>>>("/admin/activity", query),
+    getUsers({ limit: 100 }).catch(() => [] as User[]),
+  ]);
+  const roleByEmail = new Map(
+    users.map((user) => [user.email.toLowerCase(), user.role] as const),
   );
-  return (unwrap(response)?.items ?? []).map(toAuditLog);
+  return (unwrap(response)?.items ?? []).map((item) =>
+    toAuditLog(item, roleByEmail),
+  );
+}
+
+/** Pertumbuhan pengguna kumulatif per bulan dari kolom created_at. */
+export async function getUserGrowth(): Promise<{ label: string; value: number }[]> {
+  const users = await getUsers({ limit: 100 });
+  const perMonth = new Map<string, number>();
+
+  for (const user of users) {
+    if (!user.joinedAt) continue;
+    const date = new Date(user.joinedAt);
+    if (Number.isNaN(date.getTime())) continue;
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+    perMonth.set(key, (perMonth.get(key) ?? 0) + 1);
+  }
+
+  let running = 0;
+  return [...perMonth.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([key, count]) => {
+      running += count;
+      const [year, month] = key.split("-").map(Number);
+      return {
+        label: new Intl.DateTimeFormat("id-ID", { month: "short" }).format(
+          new Date(year, month - 1, 1),
+        ),
+        value: running,
+      };
+    });
 }
 
 /* -------------------------- Admin analytics -------------------------- */

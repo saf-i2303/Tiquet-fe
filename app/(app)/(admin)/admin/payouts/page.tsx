@@ -3,7 +3,6 @@
 import { use, useEffect, useState } from "react";
 import { ArrowRight, Banknote, Clock, Landmark, Wallet } from "lucide-react";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,9 +14,15 @@ import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { payoutStatusFilters, payoutStatusMeta } from "@/lib/constants";
-import { samplePayoutStatus } from "@/lib/sample-data";
+import { getApiErrorMessage } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/utils";
-import { getPayoutsList } from "@/services/adminServices";
+import {
+  approvePayout,
+  getPayoutsList,
+  markPayoutAsPaid,
+  rejectPayout,
+  type AdminPayoutRecord,
+} from "@/services/adminServices";
 
 export default function AdminPayoutsPage({
   searchParams,
@@ -28,6 +33,9 @@ export default function AdminPayoutsPage({
   const [payouts, setPayouts] = useState<Awaited<ReturnType<typeof getPayoutsList>>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -48,7 +56,66 @@ export default function AdminPayoutsPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
+
+  async function runAction(
+    payout: AdminPayoutRecord,
+    action: () => Promise<unknown>,
+    successMessage: string,
+    fallbackError: string,
+  ) {
+    setBusyId(payout.id);
+    setErrorMsg("");
+    setNotice("");
+    try {
+      await action();
+      setNotice(successMessage);
+      setReloadKey((value) => value + 1);
+    } catch (error) {
+      setErrorMsg(getApiErrorMessage(error, fallbackError));
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  function handleApprove(payout: AdminPayoutRecord) {
+    void runAction(
+      payout,
+      () => approvePayout(payout.id),
+      "Pencairan disetujui dan siap ditransfer.",
+      "Gagal menyetujui pencairan",
+    );
+  }
+
+  function handleReject(payout: AdminPayoutRecord) {
+    const reason = window.prompt("Alasan penolakan pencairan:");
+    if (reason === null) return;
+    if (reason.trim().length < 3) {
+      window.alert("Alasan penolakan minimal 3 karakter.");
+      return;
+    }
+    void runAction(
+      payout,
+      () => rejectPayout(payout.id, reason.trim()),
+      "Pencairan ditolak.",
+      "Gagal menolak pencairan",
+    );
+  }
+
+  function handleMarkPaid(payout: AdminPayoutRecord) {
+    const reference = window.prompt("Nomor referensi transfer bank:");
+    if (reference === null) return;
+    if (!reference.trim()) {
+      window.alert("Nomor referensi wajib diisi.");
+      return;
+    }
+    void runAction(
+      payout,
+      () => markPayoutAsPaid(payout.id, reference.trim()),
+      "Pencairan ditandai sudah dibayar.",
+      "Gagal menandai pencairan sebagai dibayar",
+    );
+  }
 
   const filtered = status ? payouts.filter((payout) => payout.status === status) : payouts;
   const pending = payouts.filter((payout) => payout.status === "pending");
@@ -69,8 +136,6 @@ export default function AdminPayoutsPage({
       color: statusPalette[key],
     }))
     .filter((slice) => slice.value > 0);
-  const usingSampleStatus = statusSlices.length === 0;
-  const statusData = usingSampleStatus ? samplePayoutStatus : statusSlices;
 
   return (
     <main>
@@ -94,6 +159,11 @@ export default function AdminPayoutsPage({
       {saved && (
         <Alert tone="success" className="mb-4">
           Status pencairan berhasil diperbarui.
+        </Alert>
+      )}
+      {notice && (
+        <Alert tone="success" className="mb-4">
+          {notice}
         </Alert>
       )}
 
@@ -132,13 +202,12 @@ export default function AdminPayoutsPage({
           title={
             <span className="flex flex-wrap items-center gap-2">
               Status pencairan dana
-              {usingSampleStatus && <SampleDataNote />}
             </span>
           }
           description="Sebaran pengajuan pencairan berdasarkan status."
         />
         <div className="mt-4">
-          <DonutChart data={statusData} centerLabel="pengajuan" />
+          <DonutChart data={statusSlices} centerLabel="pengajuan" />
         </div>
       </Card>
 
@@ -204,33 +273,41 @@ export default function AdminPayoutsPage({
                     </td>
                     <td className="td">
                       {payout.status === "pending" && (
-                        <form
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            alert("Fitur belum tersedia");
-                          }}
-                        >
-                          <input type="hidden" name="payoutId" value={payout.id} />
-                          <input type="hidden" name="status" value="processing" />
-                          <Button variant="outline" size="sm">
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busyId === payout.id}
+                            onClick={() => handleApprove(payout)}
+                          >
                             Proses <ArrowRight className="h-3.5 w-3.5" />
                           </Button>
-                        </form>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={busyId === payout.id}
+                            onClick={() => handleReject(payout)}
+                          >
+                            Tolak
+                          </Button>
+                        </div>
                       )}
                       {payout.status === "processing" && (
-                        <form
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            alert("Fitur belum tersedia");
-                          }}
+                        <Button
+                          size="sm"
+                          disabled={busyId === payout.id}
+                          onClick={() => handleMarkPaid(payout)}
                         >
-                          <input type="hidden" name="payoutId" value={payout.id} />
-                          <input type="hidden" name="status" value="paid" />
-                          <Button size="sm">Tandai cair</Button>
-                        </form>
+                          Tandai cair
+                        </Button>
                       )}
                       {payout.status === "paid" && (
                         <span className="text-xs text-muted">Selesai</span>
+                      )}
+                      {payout.status === "rejected" && (
+                        <span className="text-xs text-muted" title={payout.rejectionReason}>
+                          {payout.rejectionReason ?? "Ditolak"}
+                        </span>
                       )}
                     </td>
                   </tr>

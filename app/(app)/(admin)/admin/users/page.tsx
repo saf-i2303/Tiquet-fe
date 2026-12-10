@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Ban, Check, ShieldCheck, UserCog, Users } from "lucide-react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
@@ -19,9 +18,8 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { getApiErrorMessage } from "@/lib/api";
 import { roleFilters, roleMeta, userStatusMeta } from "@/lib/constants";
-import { sampleUserGrowth, sampleUserRole } from "@/lib/sample-data";
 import { formatDate } from "@/lib/utils";
-import { getUsers, updateUserStatus } from "@/services/adminServices";
+import { getUserGrowth, getUsers, updateUserStatus } from "@/services/adminServices";
 
 export default function AdminUsersPage({
   searchParams,
@@ -31,21 +29,27 @@ export default function AdminUsersPage({
   const { role = "", q = "", saved } = use(searchParams);
   const router = useRouter();
   const [users, setUsers] = useState<Awaited<ReturnType<typeof getUsers>>>([]);
+  const [growth, setGrowth] = useState<Awaited<ReturnType<typeof getUserGrowth>>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     let active = true;
-    getUsers({ role, q })
-      .then((data) => {
+    Promise.all([
+      getUsers({ role, q }),
+      getUserGrowth().catch(() => []),
+    ])
+      .then(([data, growthData]) => {
         if (!active) return;
         setUsers(data);
+        setGrowth(growthData);
         setErrorMsg("");
       })
       .catch((error) => {
         if (!active) return;
         setUsers([]);
+        setGrowth([]);
         setErrorMsg(getApiErrorMessage(error, "Gagal memuat data pengguna"));
       })
       .finally(() => {
@@ -90,8 +94,6 @@ export default function AdminUsersPage({
       color: rolePalette[key],
     }))
     .filter((slice) => slice.value > 0);
-  const usingSampleRole = roleSlices.length === 0;
-  const roleData = usingSampleRole ? sampleUserRole : roleSlices;
 
   return (
     <main>
@@ -153,13 +155,12 @@ export default function AdminUsersPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Komposisi role
-                {usingSampleRole && <SampleDataNote />}
               </span>
             }
             description="Sebaran akun berdasarkan role."
           />
           <div className="mt-4">
-            <DonutChart data={roleData} centerLabel="pengguna" />
+            <DonutChart data={roleSlices} centerLabel="pengguna" />
           </div>
         </Card>
 
@@ -168,14 +169,13 @@ export default function AdminUsersPage({
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Pertumbuhan pengguna
-                <SampleDataNote>Data contoh</SampleDataNote>
               </span>
             }
-            description="Jumlah pengguna terdaftar per bulan."
+            description="Jumlah pengguna terdaftar kumulatif per bulan."
           />
           <div className="mt-4">
             <AreaChart
-              data={sampleUserGrowth}
+              data={growth}
               tone="blue"
               title="Pertumbuhan pengguna platform"
             />
