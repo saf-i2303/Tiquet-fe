@@ -1,4 +1,4 @@
-import { api, unwrap, type QueryParams } from "@/lib/api";
+import { api, ApiError, unwrap, type QueryParams } from "@/lib/api";
 import { resolvePrimaryRole } from "@/lib/roles";
 import { defaultPlatformSettings } from "@/types/admin";
 import type { AuditLog, PlatformSettings } from "@/types/admin";
@@ -34,6 +34,7 @@ export interface AdminOrganizerRecord {
   contact_email?: string;
   contact_phone?: string;
   verification_status?: string;
+  rejection_reason?: string | null;
   created_at?: string;
   verified_at?: string;
   documents?: AdminOrganizerDocument[];
@@ -232,6 +233,7 @@ function analyticsQuery(params: AnalyticsParams): QueryParams {
 }
 
 function toOrganizerStatus(status?: string): OrganizerStatus {
+  if (status === "draft") return "draft";
   if (status === "verified") return "verified";
   if (status === "rejected") return "rejected";
   if (status === "suspended") return "suspended";
@@ -263,6 +265,7 @@ function toOrganizer(
     status: toOrganizerStatus(item.verification_status),
     joinedAt: item.created_at ?? "",
     verifiedAt: item.verified_at,
+    rejectionReason: item.rejection_reason ?? undefined,
     documents: (item.documents ?? []).map(toOrganizerDocument),
     members: [],
     events: extras.events ?? 0,
@@ -369,11 +372,17 @@ export async function removeUserRole(id: string, role: Role): Promise<User> {
 }
 
 export async function getOrganizersList(): Promise<Organizer[]> {
-  const [result, users, events] = await Promise.all([
+  const [firstPage, users, events] = await Promise.all([
     listAdminOrganizers({ limit: 100 }),
     getUsers({ limit: 100 }).catch(() => [] as User[]),
     getAllEvents().catch(() => [] as EventWithStats[]),
   ]);
+
+  const items = [...firstPage.items];
+  for (let page = 2; page <= firstPage.pagination.total_pages; page++) {
+    const next = await listAdminOrganizers({ page, limit: 100 });
+    items.push(...next.items);
+  }
 
   const usersById = new Map(users.map((user) => [user.id, user] as const));
   const eventStats = new Map<string, { events: number; revenue: number }>();
@@ -385,7 +394,7 @@ export async function getOrganizersList(): Promise<Organizer[]> {
     eventStats.set(event.organizerId, current);
   }
 
-  return result.items.map((item) => {
+  return items.map((item) => {
     const stats = eventStats.get(item.id);
     return toOrganizer(item, {
       owner: item.owner_user_id ? usersById.get(item.owner_user_id) : undefined,
@@ -409,8 +418,9 @@ export async function getOrganizerById(id: string): Promise<Organizer | undefine
       ? await getUserById(item.owner_user_id).catch(() => undefined)
       : undefined;
     return toOrganizer(item, { owner });
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined;
+    throw error;
   }
 }
 

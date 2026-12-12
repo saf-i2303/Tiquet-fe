@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input } from "@/components/ui/input";
 import { useAuth } from "@/components/providers/auth-provider";
 import { getApiErrorMessage, saveTokensToStorage } from "@/lib/api";
-import { resolvePostLoginPath } from "@/lib/roles";
+import { organizerSignInRoute } from "@/lib/organizer-access";
+import { getPrimaryRole, resolvePostLoginPath } from "@/lib/roles";
 import { loginRequest, toSessionUser } from "@/services/authServices";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -52,10 +53,10 @@ export function LoginForm({ next }: { next?: string }) {
 
       // `next` hanya dipakai bila masih berada di area role user. Organizer
       // tidak boleh terlempar ke halaman customer hanya karena `next=/events`.
-      const destination = resolvePostLoginPath(
-        next || formData.get("next"),
-        user,
-      );
+      const destination =
+        getPrimaryRole(user) === "organizer"
+          ? await organizerSignInRoute()
+          : resolvePostLoginPath(next || formData.get("next"), user);
 
       router.push(destination);
     } catch (error) {

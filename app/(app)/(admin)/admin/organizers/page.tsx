@@ -27,6 +27,7 @@ import {
 
 const statusFilters = [
   { value: "", label: "Semua" },
+  { value: "draft", label: "Draf" },
   { value: "pending", label: "Menunggu" },
   { value: "verified", label: "Terverifikasi" },
   { value: "rejected", label: "Ditolak" },
@@ -42,6 +43,8 @@ export default function AdminOrganizersPage({
   const router = useRouter();
   const [organizers, setOrganizers] = useState<Awaited<ReturnType<typeof getOrganizersList>>>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
@@ -50,12 +53,12 @@ export default function AdminOrganizersPage({
       .then((data) => {
         if (!active) return;
         setOrganizers(data);
-        setErrorMsg("");
+        setLoadError("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
         setOrganizers([]);
-        setErrorMsg("Gagal memuat data admin");
+        setLoadError(getApiErrorMessage(error, "Gagal memuat daftar organizer."));
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -63,7 +66,7 @@ export default function AdminOrganizersPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   async function handleDecision(id: string, decision: "verified" | "rejected") {
     setErrorMsg("");
@@ -101,12 +104,13 @@ export default function AdminOrganizersPage({
   const totalRevenue = organizers.reduce((total, organizer) => total + organizer.revenue, 0);
 
   const statusPalette: Record<string, string> = {
+    draft: "#cbd5e1",
     verified: "#047857",
     pending: "#fbbf24",
     rejected: "#f87171",
     suspended: "#94a3b8",
   };
-  const statusSlices: DonutSlice[] = (["verified", "pending", "rejected", "suspended"] as const)
+  const statusSlices: DonutSlice[] = (["draft", "verified", "pending", "rejected", "suspended"] as const)
     .map((key) => ({
       label: organizerStatusMeta[key]?.label ?? key,
       value: organizers.filter((organizer) => organizer.status === key).length,
@@ -126,24 +130,48 @@ export default function AdminOrganizersPage({
       hint: `${organizer.events} event · ${organizer.city}`,
     }));
 
+  const heading = (
+    <PageHeader
+      kicker="Kepatuhan"
+      title="Verifikasi organizer"
+      subtitle="Tinjau dokumen dan setujui Event Organizer sebelum mereka menjual tiket."
+    />
+  );
+
+  if (isLoading || loadError) {
+    return (
+      <main>
+        {heading}
+        {isLoading ? (
+          <Alert tone="info">Memuat antrean verifikasi EO…</Alert>
+        ) : (
+          <>
+            <Alert tone="danger">{loadError}</Alert>
+            <Button
+              type="button"
+              className="mt-3"
+              onClick={() => {
+                setIsLoading(true);
+                setLoadError("");
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
+            >
+              Coba lagi
+            </Button>
+          </>
+        )}
+      </main>
+    );
+  }
+
   return (
     <main>
-      {isLoading && (
-        <Alert tone="info" className="mb-4">
-          Memuat data...
-        </Alert>
-      )}
+      {heading}
       {errorMsg && (
         <Alert tone="danger" className="mb-4">
           {errorMsg}
         </Alert>
       )}
-
-      <PageHeader
-        kicker="Kepatuhan"
-        title="Verifikasi organizer"
-        subtitle="Tinjau dokumen dan setujui Event Organizer sebelum mereka menjual tiket."
-      />
 
       {saved && (
         <Alert tone="success" className="mb-4">
