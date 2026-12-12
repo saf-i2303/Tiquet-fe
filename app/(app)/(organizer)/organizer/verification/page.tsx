@@ -3,13 +3,13 @@
 import { use, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, FileText, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { useAuth } from "@/components/providers/auth-provider";
+import { useOrganizerProfile } from "@/components/providers/organizer-profile-context";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { getApiErrorMessage } from "@/lib/api";
 import {
   addOrganizerDocument,
+  checkOrganizerProfile,
   deleteOrganizerDocument,
-  getOrganizer,
   listOrganizerDocuments,
   submitVerification,
   type OrganizerDocumentRecord,
@@ -21,9 +21,8 @@ import { Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { documentStatusMeta, organizerStatusMeta } from "@/lib/constants";
-import { requireOrganizerId } from "@/lib/ownership";
+import { organizerEntryRoute } from "@/lib/organizer-access";
 import { formatDate } from "@/lib/utils";
-import type { Organizer } from "@/types/organizer";
 
 const docTypeByLabel: Record<string, OrganizerDocumentRecord["doc_type"]> = {
   "Akta Perusahaan": "akta",
@@ -39,47 +38,56 @@ export default function OrganizerVerificationPage({
   searchParams: Promise<{ submitted?: string; uploaded?: string; error?: string }>;
 }) {
   const { submitted, uploaded, error } = use(searchParams);
-  const { user, isLoading } = useAuth();
+  const { profile, setProfile } = useOrganizerProfile();
   const router = useRouter();
-  const [organizer, setOrganizer] = useState<Organizer | undefined>();
-  const [isDataLoading, setIsDataLoading] = useState(true);
+  const [documents, setDocuments] = useState<OrganizerDocumentRecord[] | null>(null);
+  const [documentsError, setDocumentsError] = useState("");
   const [submittedLocally, setSubmittedLocally] = useState(false);
   const [uploadedLocally, setUploadedLocally] = useState(false);
   const [localError, setLocalError] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [deleteError, setDeleteError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
+  const [statusError, setStatusError] = useState("");
+  const organizerId = profile?.id;
+  const status = profile?.verification_status;
 
   useEffect(() => {
-    if (isLoading || !user) return;
+    if (!organizerId || status === "pending") return;
     let active = true;
-    const organizerId = requireOrganizerId(user);
-
-    getOrganizer(organizerId)
-      .then((data) => {
-        if (active) setOrganizer(data);
+    listOrganizerDocuments()
+      .then((items) => {
+        if (!active) return;
+        setDocuments(items);
+        setDocumentsError("");
       })
-      .catch(() => {
-        if (active) setOrganizer(undefined);
-      })
-      .finally(() => {
-        if (active) setIsDataLoading(false);
+      .catch((loadError) => {
+        if (active) {
+          setDocuments([]);
+          setDocumentsError(getApiErrorMessage(loadError, "Gagal memuat dokumen verifikasi."));
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [isLoading, user]);
+  }, [organizerId, status]);
 
-  if (isLoading || !user || isDataLoading) return null;
-
-  function refetchOrganizer() {
-    const organizerId = requireOrganizerId(user!);
-    getOrganizer(organizerId)
-      .then((data) => {
-        if (data) setOrganizer(data);
-      })
-      .catch(() => undefined);
-    router.refresh();
+  async function handleCheckStatus() {
+    setIsCheckingStatus(true);
+    setStatusError("");
+    try {
+      const updated = await checkOrganizerProfile();
+      setProfile(updated);
+      if (!updated || updated.verification_status === "verified") {
+        router.replace(organizerEntryRoute(updated));
+      }
+    } catch (checkError) {
+      setStatusError(getApiErrorMessage(checkError, "Gagal memeriksa status verifikasi."));
+    } finally {
+      setIsCheckingStatus(false);
+    }
   }
 
   async function handleDeleteDocument(id: string) {
@@ -88,9 +96,9 @@ export default function OrganizerVerificationPage({
     setDeleteError("");
     try {
       await deleteOrganizerDocument(id);
-      refetchOrganizer();
-    } catch (error) {
-      setDeleteError(getApiErrorMessage(error, "Gagal menghapus dokumen."));
+      setDocuments((current) => (current ?? []).filter((document) => document.id !== id));
+    } catch (delError) {
+      setDeleteError(getApiErrorMessage(delError, "Gagal menghapus dokumen."));
     } finally {
       setDeletingId("");
     }
@@ -112,13 +120,13 @@ export default function OrganizerVerificationPage({
     }
 
     try {
-      await addOrganizerDocument({
+      const document = await addOrganizerDocument({
         doc_type: docTypeByLabel[label] ?? "other",
         file_name: file.name,
       });
       setLocalError("");
       setUploadedLocally(true);
-      refetchOrganizer();
+      setDocuments((current) => [...(current ?? []), document]);
     } catch (uploadError) {
       window.alert(
         uploadError instanceof Error ? uploadError.message : "Gagal mengunggah dokumen.",
@@ -128,26 +136,52 @@ export default function OrganizerVerificationPage({
 
   async function handleSubmitVerification(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
-      const documents = await listOrganizerDocuments().catch(() => []);
-      if (documents.length === 0) {
+      const currentDocs = await listOrganizerDocuments();
+      if (currentDocs.length === 0) {
         setLocalError("documents");
         return;
       }
-      await submitVerification();
+      const updated = await submitVerification();
       setLocalError("");
       setSubmittedLocally(true);
-      refetchOrganizer();
+      setProfile(updated);
     } catch (submitError) {
       window.alert(
         submitError instanceof Error ? submitError.message : "Gagal mengajukan verifikasi.",
       );
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
-  if (!organizer) return <Alert tone="danger">Data organizer tidak ditemukan.</Alert>;
+  if (!profile) return null;
+
+  if (status === "pending") {
+    return (
+      <main>
+        <PageHeader
+          kicker="Verifikasi Organizer"
+          title="Sedang Ditinjau"
+          subtitle="Tim kami sedang meninjau pengajuan verifikasi profil bisnis kamu."
+        />
+        {(submitted || submittedLocally) && (
+          <Alert tone="success" className="mb-5">
+            Pengajuan verifikasi berhasil dikirim.
+          </Alert>
+        )}
+        {statusError && <Alert tone="danger" className="mb-5">{statusError}</Alert>}
+        <Button type="button" onClick={handleCheckStatus} disabled={isCheckingStatus}>
+          {isCheckingStatus ? "Memeriksa…" : "Cek status"}
+        </Button>
+      </main>
+    );
+  }
 
   const activeError = localError || error;
+  const canSubmit = status === "draft" || status === "rejected";
 
   return (
     <main>
@@ -157,9 +191,10 @@ export default function OrganizerVerificationPage({
         subtitle="Lengkapi dokumen agar event kamu bisa lolos moderasi dan tayang di marketplace."
       />
 
-      {(submitted || submittedLocally) && (
-        <Alert tone="success" className="mb-5">
-          Pengajuan verifikasi berhasil dikirim. Tim kami meninjau maksimal 2 hari kerja.
+      {status === "rejected" && (
+        <Alert tone="danger" className="mb-5">
+          <p className="font-semibold">Pengajuan verifikasi ditolak.</p>
+          {profile.rejection_reason && <p>{profile.rejection_reason}</p>}
         </Alert>
       )}
       {(uploaded || uploadedLocally) && (
@@ -192,16 +227,17 @@ export default function OrganizerVerificationPage({
           {deleteError}
         </Alert>
       )}
+      {documentsError && <Alert tone="danger" className="mb-5">{documentsError}</Alert>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="p-5">
           <CardHeader
             title="Dokumen yang diunggah"
-            action={<StatusBadge value={organizer.status} map={organizerStatusMeta} />}
+            action={<StatusBadge value={profile.verification_status} map={organizerStatusMeta} />}
           />
 
           <div className="mt-4 space-y-2">
-            {organizer.documents.map((document) => (
+            {documents?.map((document) => (
               <div
                 key={document.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line p-3"
@@ -211,21 +247,21 @@ export default function OrganizerVerificationPage({
                     <FileText className="h-4 w-4" />
                   </span>
                   <div>
-                    <div className="text-sm font-semibold text-navy-900">{document.type}</div>
+                    <div className="text-sm font-semibold text-navy-900">{document.doc_type}</div>
                     <div className="text-xs text-muted">
-                      {document.name} · diunggah {formatDate(document.uploadedAt)}
+                      {document.file_name} · diunggah {formatDate(document.created_at ?? "")}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <StatusBadge value={document.status} map={documentStatusMeta} />
+                  <StatusBadge value="pending" map={documentStatusMeta} />
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => handleDeleteDocument(document.id)}
-                    disabled={deletingId === document.id}
-                    aria-label={`Hapus ${document.name}`}
+                    aria-label={`Hapus ${document.file_name}`}
+                    disabled={!canSubmit || deletingId === document.id}
                   >
                     <Trash2 className="h-4 w-4 text-danger" />
                   </Button>
@@ -236,6 +272,7 @@ export default function OrganizerVerificationPage({
 
           <form
             onSubmit={handleUpload}
+            hidden={!canSubmit}
             className="mt-5 rounded-control border border-dashed border-line bg-surface p-4"
           >
             <SectionHeading
@@ -267,7 +304,7 @@ export default function OrganizerVerificationPage({
                 />
               </Field>
               <div className="flex items-end">
-                <Button type="submit" variant="outline" size="sm">
+                <Button type="submit" variant="outline" size="sm" disabled={documents === null}>
                   <Upload className="h-3.5 w-3.5" /> Unggah
                 </Button>
               </div>
@@ -310,9 +347,9 @@ export default function OrganizerVerificationPage({
                 type="submit"
                 size="sm"
                 className="mt-3 w-full"
-                disabled={organizer.status === "verified"}
+                disabled={!canSubmit || isSubmitting}
               >
-                {organizer.status === "verified" ? "Sudah terverifikasi" : "Kirim pengajuan"}
+                {canSubmit ? (isSubmitting ? "Mengirim…" : "Kirim pengajuan") : "Sudah terverifikasi"}
               </Button>
             </form>
           </Card>
