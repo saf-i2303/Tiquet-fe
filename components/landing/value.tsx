@@ -4,21 +4,20 @@ import {
   Shield,
   TrendingUp,
   ArrowRight,
-  Sparkles,
   Search,
   Ticket,
   ScanLine,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { AnimatedStat } from "@/components/landing/animated-stat";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { SectionContainer } from "@/components/ui/section-container";
 
 const stats = [
-  { value: "10.000+", label: "Event terdaftar" },
-  { value: "500RB+", label: "Tiket terjual" },
-  { value: "1.200+", label: "Organizer aktif" },
-  { value: "4.9/5", label: "Rating pengguna" },
+  { target: 10000, suffix: "+", formatThousands: true, label: "Event terdaftar" },
+  { target: 500, suffix: "RB+", label: "Tiket terjual" },
+  { target: 1200, suffix: "+", formatThousands: true, label: "Organizer aktif" },
+  { target: 4.9, decimals: 1, suffix: "/5", label: "Rating pengguna" },
 ];
 
 const pillars = [
@@ -80,7 +79,12 @@ export function LandingStats() {
               className="flex flex-col items-center justify-center bg-white p-5 text-center transition-colors hover:bg-canvas sm:p-6"
             >
               <span className="text-3xl font-black tracking-tight text-navy-900 sm:text-4xl">
-                {stat.value}
+                <AnimatedStat
+                  target={stat.target}
+                  suffix={stat.suffix}
+                  decimals={stat.decimals}
+                  formatThousands={stat.formatThousands}
+                />
               </span>
               <span className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
                 {stat.label}
@@ -98,20 +102,15 @@ export function LandingStats() {
 // ─────────────────────────────────────────────────────────────
 export function LandingPillars() {
   return (
-    // Ubah py-16 lg:py-24 menjadi py-10 lg:py-14
-    <section id="keunggulan" className="scroll-mt-20 bg-white py-10 lg:py-14">
+    <section id="keunggulan" className="scroll-mt-20 border-t border-line/60 bg-white py-12 lg:py-16">
       <SectionContainer>
-        {/* Kurangi mb-12 menjadi mb-8 */}
-        <div className="mx-auto mb-8 max-w-2xl text-center">
-          <Badge tone="gold" className="mb-3">
-            Keunggulan Utama
-          </Badge>
+        <div className="mx-auto mb-10 max-w-2xl text-center">
           <h2 className="type-section text-navy-900">
-            Kenapa anak muda pindah ke sini?
+            Pengalaman beli tiket yang{" "}
+            <span className="text-gold-500">lebih tenang</span>
           </h2>
           <p className="body-copy mt-2 text-muted">
-            Pengalaman terbaik dari detik pertama mencari tiket, hingga masuk ke
-            dalam venue.
+            Dari detik pertama memilih konser hingga masuk ke gate venue.
           </p>
         </div>
 
@@ -149,26 +148,17 @@ export function LandingPillars() {
 // ─────────────────────────────────────────────────────────────
 export function LandingSteps() {
   return (
-    // Ubah py-16 lg:py-24 menjadi py-10 lg:py-14
     <section
       id="cara-kerja"
-      className="scroll-mt-20 overflow-hidden bg-canvas py-10 lg:py-14"
+      className="scroll-mt-20 overflow-hidden border-t border-line/60 bg-white py-12 lg:py-16"
     >
       <SectionContainer>
-        {/* Kurangi mb-16 menjadi mb-10 */}
         <div className="mx-auto mb-10 max-w-2xl text-center">
-          <Badge
-            tone="navy"
-            className="mb-3 bg-white text-navy-900 border-line"
-          >
-            <Sparkles className="mr-1 h-3.5 w-3.5 text-gold-500" /> Cuma 3
-            Langkah
-          </Badge>
           <h2 className="type-section text-navy-900">
-            Dari scroll ke gate venue
+            Tiga langkah menuju <span className="text-gold-500">venue</span>
           </h2>
           <p className="body-copy mt-2 text-muted">
-            Tanpa drama, tanpa langkah yang tidak perlu.
+            Proses ringkas tanpa langkah yang tidak perlu.
           </p>
         </div>
 

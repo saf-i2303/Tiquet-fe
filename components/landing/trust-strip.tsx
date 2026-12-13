@@ -1,38 +1,39 @@
-import { BadgeCheck, CheckCircle2, ShieldCheck, Wallet } from "lucide-react";
+import {
+  BadgeCheck,
+  CheckCircle2,
+  QrCode,
+  RotateCcw,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react";
+import { Marquee } from "@/components/ui/marquee";
 
 const signals = [
-  { icon: BadgeCheck, label: "Tiket resmi dari organizer terverifikasi" },
-  { icon: ShieldCheck, label: "Pembayaran aman dan terlindungi" },
-  { icon: Wallet, label: "Harga transparan, tanpa biaya tersembunyi" },
-  { icon: CheckCircle2, label: "E-tiket langsung tersedia di akun" },
+  { icon: BadgeCheck, label: "100% Tiket Resmi Organizer Terverifikasi" },
+  { icon: ShieldCheck, label: "Pembayaran Aman & Terlindungi" },
+  { icon: Wallet, label: "Harga Transparan Tanpa Biaya Tersembunyi" },
+  { icon: QrCode, label: "E-Ticket & QR Code Langsung Terbit" },
+  { icon: RotateCcw, label: "Kebijakan Refund Jelas & Transparan" },
+  { icon: CheckCircle2, label: "Checkout Cepat — Bisa Tanpa Akun" },
 ];
 
 export function LandingTrustStrip() {
   return (
-    <div className="relative flex w-full overflow-hidden border-b border-line/70 bg-canvas py-2">
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-gradient-to-r from-canvas to-transparent sm:w-16" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-gradient-to-l from-canvas to-transparent sm:w-16" />
+    <div className="relative flex w-full overflow-hidden border-b border-line/70 bg-white py-2.5">
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-white to-transparent sm:w-28" />
+      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-white to-transparent sm:w-28" />
 
-      {/* Marquee track */}
-      <div className="tiquet-trust-marquee flex w-max shrink-0 items-center">
-        {[0, 1].map((group) => (
-          <div
-            key={group}
-            className="flex shrink-0 items-center gap-10 pr-10"
-            aria-hidden={group === 1}
+      <Marquee pauseOnHover className="py-0 [--duration:30s] [--gap:0.875rem]">
+        {signals.map(({ icon: Icon, label }) => (
+          <span
+            key={label}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-medium text-navy-800 shadow-2xs transition hover:border-gold-400/80"
           >
-            {signals.map(({ icon: Icon, label }) => (
-              <span
-                key={label}
-                className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-medium text-navy-700"
-              >
-                <Icon className="size-4 shrink-0 text-gold-500" aria-hidden />
-                {label}
-              </span>
-            ))}
-          </div>
+            <Icon className="size-3.5 shrink-0 text-gold-600" aria-hidden />
+            {label}
+          </span>
         ))}
-      </div>
+      </Marquee>
     </div>
   );
 }

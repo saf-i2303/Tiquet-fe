@@ -15,9 +15,8 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { SectionContainer } from "@/components/ui/section-container";
 import Link from "next/link";
-import { CategoryIcon } from "@/components/event/category-icon";
 import { EventCard } from "@/components/event/event-card";
-import { categoryMeta } from "@/lib/constants";
+import { MusicCategoriesCarousel } from "@/components/landing/music-categories-carousel";
 import type { EventWithStats } from "@/types/event";
 
 const stats = [
@@ -218,21 +217,60 @@ export function LandingSteps() {
   );
 }
 
-const categories = Object.entries(categoryMeta) as [
-  keyof typeof categoryMeta,
-  (typeof categoryMeta)[keyof typeof categoryMeta],
-][];
+const musicVibes = [
+  {
+    title: "Konser Live",
+    subtitle: "Tur artis & panggung utama",
+    href: "/events?category=music",
+    badge: "Populer",
+    image:
+      "url('https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=900&q=80'), url('/images/events/neon-nights.jpg')",
+  },
+  {
+    title: "Festival Musik",
+    subtitle: "Multi-stage & line-up seru",
+    href: "/events?category=festival",
+    badge: "Trending",
+    image: "url('/images/events/soundscape-festival.jpg')",
+  },
+  {
+    title: "Jazz & Akustik",
+    subtitle: "Intimate session & santai",
+    href: "/events?q=jazz",
+    image: "url('/images/events/jazz-under-stars.jpg')",
+  },
+  {
+    title: "Indie & Rock Gigs",
+    subtitle: "Band favorit & crowd enerjik",
+    href: "/events?category=music&q=indie",
+    image:
+      "url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=900&q=80'), url('/images/events/neon-nights.jpg')",
+  },
+  {
+    title: "EDM & DJ Night",
+    subtitle: "Beat megah & tata cahaya neon",
+    href: "/events?category=music&q=neon",
+    image: "url('/images/events/neon-nights.jpg')",
+  },
+  {
+    title: "Showcase & Live Band",
+    subtitle: "Sesi spesial & konser kolaborasi",
+    href: "/events?category=music",
+    image:
+      "url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=900&q=80'), url('/images/events/soundscape-festival.jpg')",
+  },
+];
 
 // Hover warna emas untuk text-link
 const textLinkClass =
   "group inline-flex items-center gap-1 text-sm font-semibold text-navy-900 transition hover:text-gold-600";
 
 // ─────────────────────────────────────────────────────────────
-// 1. KATEGORI (Dengan aksen gold pada hover & chip)
+// 1. KATEGORI MUSIK & KONSER (Swipeable horizontal strip tanpa ikon)
 // ─────────────────────────────────────────────────────────────
 export function LandingCategories() {
   return (
-    <section id="kategori" className="scroll-mt-20 bg-white py-10 lg:py-14">
+    <section id="kategori" className="scroll-mt-20 bg-white py-12 lg:py-16">
       <SectionContainer spacing="py-0">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -240,34 +278,16 @@ export function LandingCategories() {
               Lagi pengen nonton <span className="text-gold-500">apa?</span>
             </h2>
             <p className="body-copy mt-1.5 text-muted">
-              Pilih kategorinya, sisanya biar kami yang urus.
+              Pilih suasana konser &amp; musik favoritmu.
             </p>
           </div>
           <Link href="/events" className={textLinkClass}>
-            Semua kategori{" "}
+            Semua event musik{" "}
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
-          {categories.map(([value, meta]) => (
-            <Link
-              key={value}
-              href={`/events?category=${value}`}
-              className="group flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-canvas p-4 text-center transition-all duration-300 hover:-translate-y-1 hover:border-navy-900 hover:bg-navy-900 hover:shadow-lg hover:shadow-navy-900/20"
-            >
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-white ring-2 ring-transparent transition-all duration-300 group-hover:bg-white/10 group-hover:ring-gold-400/40">
-                <CategoryIcon
-                  category={value}
-                  className="h-6 w-6 text-navy-900 transition-colors duration-300 group-hover:text-gold-400"
-                />
-              </span>
-              <span className="type-label text-navy-900 transition-colors duration-300 group-hover:text-white">
-                {meta.label}
-              </span>
-            </Link>
-          ))}
-        </div>
+        <MusicCategoriesCarousel items={musicVibes} />
       </SectionContainer>
     </section>
   );
@@ -280,18 +300,17 @@ export function LandingFeatured({ events }: { events: EventWithStats[] }) {
   return (
     <section
       id="event"
-      className="scroll-mt-20 border-y border-line bg-canvas py-10 lg:py-14"
+      className="scroll-mt-20 border-t border-line/60 bg-white py-12 lg:py-16"
     >
       <SectionContainer spacing="py-0">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <Badge tone="gold" className="mb-3">
-              <Sparkles className="mr-1 h-3.5 w-3.5 text-gold-600" /> Pilihan
-            </Badge>
             <h2 className="type-section text-navy-900">
-              Event yang wajib kamu{" "}
-              <span className="text-gold-500">datengin</span>
+              Event <span className="text-gold-500">Mendatang</span>
             </h2>
+            <p className="body-copy mt-1.5 text-muted">
+              Jadwal konser dan pertunjukan terbaru yang siap kamu pesan sekarang.
+            </p>
           </div>
           <Link href="/events" className={textLinkClass}>
             Lihat semua{" "}

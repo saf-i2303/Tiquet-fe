@@ -1,9 +1,9 @@
 export const siteConfig = {
-  name: "TiketKu",
+  name: "TIQUET",
   tagline: "Nonton event keren? Gas, tinggal klik.",
   description:
     "Marketplace event & tiket online — konser, konferensi, festival, komedi, dan workshop dari organizer terverifikasi.",
-  email: "help@tiketku.id",
+  email: "help@tiquet.id",
   phone: "+62 812 0000 0000",
   city: "Jakarta, Indonesia",
   socials: [
