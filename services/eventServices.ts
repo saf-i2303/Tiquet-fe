@@ -1,5 +1,6 @@
 import { ApiError, api, unwrap } from "@/lib/api";
 import { EVENTS_PER_PAGE, categoryMeta } from "@/lib/constants";
+import { toRfc3339Local } from "@/lib/utils";
 import type { ApiResponse, Paginated } from "@/types/api";
 import type { Event, EventCategory, EventQuery, EventWithStats, TicketType } from "@/types/event";
 import {
@@ -390,27 +391,37 @@ export interface SaveEventInput {
   organizerId: string;
   organizerName: string;
   title: string;
-  category: Event["category"];
-  city: string;
-  venue: string;
-  address: string;
+  category?: Event["category"];
+  categoryId?: number;
+  city?: string;
+  venue?: string;
+  venueId?: string;
+  address?: string;
   date: string;
   endDate?: string;
   description: string;
   status?: Event["status"];
 }
 
-async function resolveCategoryId(category: EventCategory): Promise<number> {
+async function resolveCategoryId(category?: EventCategory): Promise<number> {
   const categories = await listEventCategories().catch(() => [] as ApiCategory[]);
-  const slug = categorySlugByValue[category];
-  return categories.find((item) => item.slug === slug)?.id ?? categoryIdByValue[category];
+  if (category) {
+    const slug = categorySlugByValue[category];
+    const matched = categories.find((item) => item.slug === slug)?.id;
+    if (matched) return matched;
+    return categoryIdByValue[category];
+  }
+  return categories[0]?.id ?? 1;
 }
 
 async function resolveVenueId(input: SaveEventInput): Promise<string | undefined> {
+  if (input.venueId !== undefined) {
+    return input.venueId.trim() || undefined;
+  }
   if (!input.venue) return undefined;
   const venues = await listVenues().catch(() => []);
   const existing = venues.find(
-    (venue) => venue.name === input.venue && venue.city === input.city,
+    (venue) => venue.name === input.venue && (!input.city || venue.city === input.city),
   );
   if (existing) return existing.id;
 
@@ -423,12 +434,15 @@ async function resolveVenueId(input: SaveEventInput): Promise<string | undefined
 }
 
 export async function saveEvent(input: SaveEventInput): Promise<Event> {
+  const startAt = toRfc3339Local(input.date);
+  const endAt = input.endDate ? toRfc3339Local(input.endDate) : "";
+
   const payload: CreateEventPayload = {
     title: input.title,
-    category_id: await resolveCategoryId(input.category),
-    description: input.description,
-    start_at: input.date,
-    end_at: input.endDate ?? input.date,
+    category_id: input.categoryId ?? (await resolveCategoryId(input.category)),
+    description: input.description || undefined,
+    start_at: startAt,
+    end_at: endAt,
     venue_id: await resolveVenueId(input),
   };
 
@@ -463,8 +477,8 @@ export async function saveTicketType(input: SaveTicketTypeInput): Promise<Ticket
     description: input.description || undefined,
     price: input.price,
     total_quota: input.quota,
-    sale_start: input.salesStart,
-    sale_end: input.salesEnd,
+    sale_start: toRfc3339Local(input.salesStart),
+    sale_end: toRfc3339Local(input.salesEnd),
     max_per_order: input.maxPerOrder,
     sort_order: 0,
   };

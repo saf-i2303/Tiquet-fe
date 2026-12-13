@@ -1,18 +1,30 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, ShieldCheck, Ticket } from "lucide-react";
+import { ArrowRight, Check, LogIn, ShieldCheck, Ticket, UserRound } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Price } from "@/components/ui/price";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
-import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
+import { ApiError, getApiErrorMessage, getUserFromStorage } from "@/lib/api";
+import {
+  clearGuestIdempotencyKey,
+  clearTicketSelectionDraft,
+  createGuestOrder,
+  getOrCreateGuestIdempotencyKey,
+  loadTicketSelectionDraft,
+  saveGuestCheckoutToken,
+  saveTicketSelectionDraft,
+} from "@/services/guestServices";
 import { createOrder } from "@/services/order.service";
 import type { TicketType } from "@/types/event";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function TicketSelector({
   eventId,
@@ -28,6 +40,46 @@ export function TicketSelector({
   const router = useRouter();
   const { user } = useAuth();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [guestMode, setGuestMode] = useState(false);
+  const [guestName, setGuestName] = useState("");
+  const [guestEmail, setGuestEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  // Restore saved ticket selection when returning from /login or switching flows.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      const draft = loadTicketSelectionDraft(eventId);
+      if (Object.keys(draft).length === 0) return;
+      const validIds = new Set(ticketTypes.map((ticket) => ticket.id));
+      const filtered: Record<string, number> = {};
+      for (const [id, qty] of Object.entries(draft)) {
+        if (!validIds.has(id)) continue;
+        const ticket = ticketTypes.find((item) => item.id === id);
+        if (!ticket) continue;
+        const remaining = Math.max(0, ticket.quota - ticket.sold);
+        const max = Math.min(remaining, ticket.maxPerOrder);
+        if (max > 0) filtered[id] = Math.min(qty, max);
+      }
+      if (active && Object.keys(filtered).length > 0) {
+        setQuantities(filtered);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [eventId, ticketTypes]);
+
+  function updateQuantity(ticketId: string, next: number) {
+    setQuantities((prev) => {
+      const updated = { ...prev, [ticketId]: next };
+      saveTicketSelectionDraft(eventId, updated);
+      return updated;
+    });
+  }
 
   const selected = useMemo(
     () => ticketTypes.filter((ticket) => (quantities[ticket.id] ?? 0) > 0),
@@ -39,45 +91,98 @@ export function TicketSelector({
     0,
   );
 
+  const session = user ?? getUserFromStorage();
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const formData = new FormData(event.currentTarget);
-    const session = user ?? getUserFromStorage();
-    if (!session) {
-      alert("Silakan masuk terlebih dahulu");
-      return;
-    }
+    if (submitting) return;
+    setSubmitError("");
 
     const items = selected.map((ticket) => ({
       ticketTypeId: ticket.id,
       qty: quantities[ticket.id] ?? 0,
     }));
     if (items.length === 0) {
-      alert("Pilih minimal satu tiket sebelum lanjut.");
+      setSubmitError("Pilih minimal satu tiket sebelum lanjut.");
       return;
     }
 
-    try {
-      const order = await createOrder({
-        eventId: formData.get("eventId")?.toString() ?? eventId,
-        customer: session,
-        items,
-        customerPhone: formData.get("phone")?.toString() || undefined,
-      });
+    // Logged-in customer checkout flow (preserved as-is).
+    if (session) {
+      const formData = new FormData(event.currentTarget);
+      setSubmitting(true);
+      try {
+        const order = await createOrder({
+          eventId: formData.get("eventId")?.toString() ?? eventId,
+          customer: session,
+          items,
+          customerPhone: formData.get("phone")?.toString() || undefined,
+        });
 
-      if (!order) {
-        alert("Fitur belum tersedia");
-        return;
+        if (!order) {
+          setSubmitError("Fitur checkout belum tersedia.");
+          setSubmitting(false);
+          return;
+        }
+        clearTicketSelectionDraft(eventId);
+        router.push(`/checkout/${order.id}`);
+      } catch (err) {
+        setSubmitError(getApiErrorMessage(err, "Gagal membuat order. Silakan coba lagi."));
+        setSubmitting(false);
       }
-      router.push(`/checkout/${order.id}`);
-    } catch (error) {
-      alert(getApiErrorMessage(error, "Gagal membuat order. Silakan coba lagi."));
+      return;
+    }
+
+    // Guest checkout flow.
+    if (!guestMode) {
+      setGuestMode(true);
+      return;
+    }
+
+    const trimmedName = guestName.trim();
+    const trimmedEmail = guestEmail.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setSubmitError("Nama lengkap harus 2 hingga 100 karakter.");
+      return;
+    }
+    if (!emailPattern.test(trimmedEmail)) {
+      setSubmitError("Format email belum benar.");
+      return;
+    }
+
+    const payload = {
+      name: trimmedName,
+      email: trimmedEmail,
+      items: items.map((item) => ({
+        ticket_type_id: item.ticketTypeId,
+        quantity: item.qty,
+      })),
+    };
+    const idempotencyKey = getOrCreateGuestIdempotencyKey(payload);
+
+    setSubmitting(true);
+    try {
+      const result = await createGuestOrder(payload, idempotencyKey);
+      saveGuestCheckoutToken(result.order.id, result.checkout_token);
+      clearGuestIdempotencyKey(payload);
+      clearTicketSelectionDraft(eventId);
+      router.push(`/guest/checkout/${result.order.id}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503) {
+        setSubmitError(
+          "Checkout tamu belum diaktifkan pada server (konfigurasi email/secret tamu belum diisi). Silakan masuk dengan akun untuk melanjutkan.",
+        );
+      } else {
+        setSubmitError(getApiErrorMessage(err, "Gagal membuat pesanan tamu. Silakan coba lagi."));
+      }
+      setSubmitting(false);
     }
   }
 
+  const loginNextHref = `/login?next=${encodeURIComponent(`/events/${eventId}/tickets`)}`;
+
   return (
-    <form onSubmit={handleSubmit} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <form onSubmit={handleSubmit} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="eventId" value={eventId} />
 
       <div className="space-y-4">
@@ -123,9 +228,7 @@ export function TicketSelector({
                   </div>
                   <QuantityStepper
                     value={value}
-                    onChange={(next) =>
-                      setQuantities((prev) => ({ ...prev, [ticket.id]: next }))
-                    }
+                    onChange={(next) => updateQuantity(ticket.id, next)}
                     max={max}
                     disabled={soldOut}
                     ariaLabel={`Jumlah tiket ${ticket.name}`}
@@ -176,18 +279,72 @@ export function TicketSelector({
           )}
         </div>
 
-        <div className="mt-5">
-          <label className="label" htmlFor="phone">
-            Nomor WhatsApp
-          </label>
-          <input
-            id="phone"
-            name="phone"
-            defaultValue={defaultPhone}
-            placeholder="08xxxxxxxxxx"
-            className="input"
-          />
-        </div>
+        {session ? (
+          <div className="mt-5">
+            <label className="label" htmlFor="phone">
+              Nomor WhatsApp
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              defaultValue={defaultPhone}
+              placeholder="08xxxxxxxxxx"
+              className="input"
+            />
+          </div>
+        ) : guestMode ? (
+          <div className="mt-5 space-y-3 rounded-control border border-line bg-canvas p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-navy-900">
+                Data pembeli tamu
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setGuestMode(false);
+                  setSubmitError("");
+                }}
+                className="text-xs font-medium text-muted hover:text-navy-900"
+              >
+                Ganti metode
+              </button>
+            </div>
+            <div>
+              <label className="label" htmlFor="guest-name">
+                Nama lengkap
+              </label>
+              <input
+                id="guest-name"
+                name="guestName"
+                required
+                minLength={2}
+                maxLength={100}
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder="Contoh: Rani Aditya"
+                className="input"
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="guest-email">
+                Email penerima e-ticket
+              </label>
+              <input
+                id="guest-email"
+                name="guestEmail"
+                type="email"
+                required
+                value={guestEmail}
+                onChange={(e) => setGuestEmail(e.target.value)}
+                placeholder="rani@example.com"
+                className="input"
+              />
+              <p className="mt-1 text-xs text-muted">
+                Tautan akses e-ticket &amp; QR dikirim ke email ini setelah pembayaran terkonfirmasi.
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         <div className="my-5 border-t border-dashed border-line" />
 
@@ -202,13 +359,61 @@ export function TicketSelector({
           </div>
         </div>
 
-        <Button type="submit" disabled={count === 0} className="mt-5 w-full">
-          Lanjut ke Pembayaran <ArrowRight className="h-4 w-4" />
-        </Button>
+        {submitError && (
+          <Alert tone="danger" className="mt-4">
+            {submitError}
+          </Alert>
+        )}
+
+        {session ? (
+          <Button type="submit" disabled={count === 0 || submitting} className="mt-5 w-full">
+            {submitting ? "Membuat pesanan…" : "Lanjut ke Pembayaran"}{" "}
+            <ArrowRight className="h-4 w-4" />
+          </Button>
+        ) : guestMode ? (
+          <div className="mt-5 space-y-2">
+            <Button type="submit" disabled={count === 0 || submitting} className="w-full">
+              {submitting ? "Membuat pesanan…" : "Lanjut Bayar sebagai Tamu"}{" "}
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+            <ButtonLink
+              href={loginNextHref}
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={() => saveTicketSelectionDraft(eventId, quantities)}
+            >
+              <LogIn className="h-3.5 w-3.5" /> Atau masuk dengan akun
+            </ButtonLink>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-2">
+            <ButtonLink
+              href={loginNextHref}
+              className="w-full"
+              onClick={() => saveTicketSelectionDraft(eventId, quantities)}
+            >
+              <LogIn className="h-4 w-4" /> Masuk untuk Checkout
+            </ButtonLink>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={count === 0}
+              onClick={() => {
+                saveTicketSelectionDraft(eventId, quantities);
+                setGuestMode(true);
+                setSubmitError("");
+              }}
+              className="w-full"
+            >
+              <UserRound className="h-4 w-4" /> Lanjut tanpa akun
+            </Button>
+          </div>
+        )}
 
         <p className="mt-3 flex items-start gap-2 text-xs text-muted">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden />
-          Biaya layanan dan total akhir dihitung di halaman checkout.
+          Harga, biaya layanan, dan ketersediaan dikonfirmasi oleh server saat checkout.
         </p>
       </aside>
     </form>

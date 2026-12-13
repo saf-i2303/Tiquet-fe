@@ -1,13 +1,15 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Input } from "@/components/ui/input";
-import { saveTicketType } from "@/services/eventServices";
+import { Field, Input, Textarea } from "@/components/ui/input";
+import { ApiError, getApiErrorMessage, getFieldErrors } from "@/lib/api";
 import { toDateTimeInput } from "@/lib/utils";
+import { saveTicketType } from "@/services/eventServices";
 import type { TicketType } from "@/types/event";
 
 export function TicketTypeForm({
@@ -20,154 +22,211 @@ export function TicketTypeForm({
   onSaved?: () => void;
 }) {
   const router = useRouter();
+  const [name, setName] = useState(ticket?.name ?? "");
+  const [price, setPrice] = useState(ticket ? String(ticket.price) : "");
+  const [totalQuota, setTotalQuota] = useState(ticket ? String(ticket.quota) : "");
+  const [maxPerOrder, setMaxPerOrder] = useState(String(ticket?.maxPerOrder ?? 4));
+  const [saleStart, setSaleStart] = useState(ticket ? toDateTimeInput(ticket.salesStart) : "");
+  const [saleEnd, setSaleEnd] = useState(ticket ? toDateTimeInput(ticket.salesEnd) : "");
+  const [description, setDescription] = useState(ticket?.description ?? "");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    const data = new FormData(formEvent.currentTarget);
-    const name = String(data.get("name") ?? "").trim();
-    const price = Number(data.get("price"));
-    const quota = Number(data.get("quota"));
-    const maxPerOrder = Number(data.get("maxPerOrder") ?? 4);
+    if (submitting) return;
+    setErrorMsg("");
+    setFieldErrors({});
 
-    if (
-      !name ||
-      !Number.isFinite(price) ||
-      price <= 0 ||
-      !Number.isFinite(quota) ||
-      quota <= 0
-    ) {
-      window.alert("Nama kategori, harga, dan kuota wajib diisi dengan benar.");
+    const nextFieldErrors: Record<string, string> = {};
+    const trimmedName = name.trim();
+    const parsedPrice = Number(price);
+    const parsedQuota = Number(totalQuota);
+    const parsedMax = Number(maxPerOrder);
+
+    if (!trimmedName) {
+      nextFieldErrors.name = "Nama kategori wajib diisi.";
+    }
+    if (!Number.isInteger(parsedPrice) || parsedPrice < 0) {
+      nextFieldErrors.price = "Harga harus berupa bilangan bulat IDR (minimal 0).";
+    }
+    if (!Number.isInteger(parsedQuota) || parsedQuota < 1) {
+      nextFieldErrors.total_quota = "Kuota kategori minimal 1 tiket.";
+    }
+    if (!Number.isInteger(parsedMax) || parsedMax < 1 || parsedMax > 10) {
+      nextFieldErrors.max_per_order = "Maksimal per pesanan antara 1 hingga 10 tiket.";
+    }
+    if (!saleStart) {
+      nextFieldErrors.sale_start = "Waktu mulai penjualan wajib diisi.";
+    }
+    if (!saleEnd) {
+      nextFieldErrors.sale_end = "Waktu akhir penjualan wajib diisi.";
+    } else if (saleStart && new Date(saleEnd).getTime() <= new Date(saleStart).getTime()) {
+      nextFieldErrors.sale_end = "Akhir penjualan harus lebih akhir dari mulai penjualan.";
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setErrorMsg("Periksa kembali isian kategori tiket yang ditandai.");
       return;
     }
 
+    setSubmitting(true);
     try {
       await saveTicketType({
         id: ticket?.id,
         eventId,
-        name,
-        price,
-        quota,
-        maxPerOrder: Number.isFinite(maxPerOrder)
-          ? Math.min(10, Math.max(1, maxPerOrder))
-          : 4,
-        salesStart: String(data.get("salesStart") ?? ""),
-        salesEnd: String(data.get("salesEnd") ?? ""),
-        description: String(data.get("description") ?? ""),
-        benefits: String(data.get("benefits") ?? "")
-          .split(",")
-          .map((benefit) => benefit.trim())
-          .filter(Boolean),
+        name: trimmedName,
+        price: parsedPrice,
+        quota: parsedQuota,
+        maxPerOrder: parsedMax,
+        salesStart: saleStart,
+        salesEnd: saleEnd,
+        description: description.trim(),
+        benefits: [],
       });
+      if (!ticket) {
+        setName("");
+        setPrice("");
+        setTotalQuota("");
+        setDescription("");
+      }
       onSaved?.();
       router.refresh();
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Gagal menyimpan kategori tiket.");
+      if (error instanceof ApiError) {
+        const parsed = getFieldErrors(error.payload?.details);
+        if (Object.keys(parsed).length > 0) {
+          setFieldErrors(parsed);
+        }
+        setErrorMsg(getApiErrorMessage(error, "Gagal menyimpan kategori tiket."));
+      } else {
+        setErrorMsg(error instanceof Error ? error.message : "Gagal menyimpan kategori tiket.");
+      }
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       <input type="hidden" name="eventId" value={eventId} />
       {ticket && <input type="hidden" name="ticketTypeId" value={ticket.id} />}
+
+      {errorMsg && <Alert tone="danger">{errorMsg}</Alert>}
 
       <Card className="space-y-5 p-5 sm:p-6">
         <CardHeader
           title={ticket ? `Edit kategori: ${ticket.name}` : "Tambah kategori tiket"}
-          description="Atur harga, kuota, dan masa penjualan kategori ini."
+          description="Atur harga (IDR), kuota kategori, deskripsi, dan periode penjualan."
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nama kategori" htmlFor="name">
+          <Field label="Nama kategori" htmlFor="name" error={fieldErrors.name}>
             <Input
               id="name"
               name="name"
               required
-              defaultValue={ticket?.name}
-              placeholder="Regular / VIP / VVIP"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Contoh: Reguler / VIP / Early Bird"
             />
           </Field>
 
-          <Field label="Harga (Rp)" htmlFor="price">
+          <Field label="Harga (IDR)" htmlFor="price" error={fieldErrors.price}>
             <Input
               id="price"
               name="price"
               type="number"
-              min={1}
+              min={0}
               step={1000}
               required
-              defaultValue={ticket?.price}
-              placeholder="250000"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="Contoh: 75000"
             />
           </Field>
 
-          <Field label="Kuota" htmlFor="quota">
+          <Field
+            label="Kuota kategori (total_quota)"
+            htmlFor="total_quota"
+            error={fieldErrors.total_quota}
+          >
             <Input
-              id="quota"
-              name="quota"
+              id="total_quota"
+              name="total_quota"
               type="number"
               min={1}
               required
-              defaultValue={ticket?.quota}
-              placeholder="500"
+              value={totalQuota}
+              onChange={(e) => setTotalQuota(e.target.value)}
+              placeholder="Contoh: 100"
             />
           </Field>
 
-          <Field label="Maks. per transaksi" htmlFor="maxPerOrder" hint="Maksimal 10 tiket per pesanan.">
+          <Field
+            label="Maks. per pesanan"
+            htmlFor="max_per_order"
+            error={fieldErrors.max_per_order}
+            hint="1 hingga 10 tiket per pesanan."
+          >
             <Input
-              id="maxPerOrder"
-              name="maxPerOrder"
+              id="max_per_order"
+              name="max_per_order"
               type="number"
               min={1}
               max={10}
-              defaultValue={ticket?.maxPerOrder ?? 4}
+              value={maxPerOrder}
+              onChange={(e) => setMaxPerOrder(e.target.value)}
+              placeholder="Contoh: 4"
             />
           </Field>
 
-          <Field label="Mulai penjualan" htmlFor="salesStart">
+          <Field label="Mulai penjualan" htmlFor="sale_start" error={fieldErrors.sale_start}>
             <Input
-              id="salesStart"
-              name="salesStart"
+              id="sale_start"
+              name="sale_start"
               type="datetime-local"
-              defaultValue={ticket ? toDateTimeInput(ticket.salesStart) : ""}
+              required
+              value={saleStart}
+              onChange={(e) => setSaleStart(e.target.value)}
             />
           </Field>
 
-          <Field label="Akhir penjualan" htmlFor="salesEnd">
+          <Field label="Akhir penjualan" htmlFor="sale_end" error={fieldErrors.sale_end}>
             <Input
-              id="salesEnd"
-              name="salesEnd"
+              id="sale_end"
+              name="sale_end"
               type="datetime-local"
-              defaultValue={ticket ? toDateTimeInput(ticket.salesEnd) : ""}
+              required
+              value={saleEnd}
+              onChange={(e) => setSaleEnd(e.target.value)}
             />
           </Field>
         </div>
 
-        <Field label="Deskripsi singkat" htmlFor="description">
-          <Input
+        <Field label="Deskripsi kategori" htmlFor="description" error={fieldErrors.description}>
+          <Textarea
             id="description"
             name="description"
-            defaultValue={ticket?.description}
-            placeholder="Akses area festival dan standing zone."
-          />
-        </Field>
-
-        <Field
-          label="Benefit (pisahkan dengan koma)"
-          htmlFor="benefits"
-          hint="Contoh: Masuk area festival, Standing zone"
-        >
-          <Input
-            id="benefits"
-            name="benefits"
-            defaultValue={ticket?.benefits.join(", ")}
-            placeholder="Masuk area festival, Standing zone"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Contoh: Akses ke area utama (standing zone) termasuk gelang masuk."
           />
         </Field>
       </Card>
 
       <div className="flex justify-end">
-        <Button type="submit">
-          <Plus className="h-4 w-4" aria-hidden="true" /> {ticket ? "Simpan perubahan" : "Tambah kategori"}
+        <Button type="submit" disabled={submitting}>
+          <Plus className="h-4 w-4" aria-hidden="true" />{" "}
+          {submitting
+            ? "Menyimpan…"
+            : ticket
+              ? "Simpan perubahan"
+              : "Tambah kategori"}
         </Button>
       </div>
     </form>
