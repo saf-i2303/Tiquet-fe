@@ -23,22 +23,17 @@ export function LandingOrganizerCta() {
   return (
     <section
       id="organizer"
-      className="scroll-mt-20 overflow-hidden bg-white py-16 lg:py-24"
+      className="scroll-mt-20 overflow-hidden border-t border-line/60 bg-white py-14 lg:py-20"
     >
       <SectionContainer>
         <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
           {/* ───────────── SISI KIRI (Konten) ───────────── */}
           <div>
-            {/* Eyebrow dengan aksen emas */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-gold-300/50 bg-gold-100 px-3 py-1 text-xs font-bold uppercase tracking-widest text-gold-600">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold-500 opacity-75"></span>
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-gold-500"></span>
-              </span>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-600">
               Untuk Event Organizer
-            </div>
+            </p>
 
-            <h2 className="type-section mt-6 text-navy-900">
+            <h2 className="type-section mt-3 text-navy-900">
               Kelola penjualan tiket dari{" "}
               <span className="text-gold-500">satu dashboard.</span>
             </h2>

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 @theme {
   /* ── Core palette ────────────────────────────────── */
   --color-white: #ffffff;
@@ -219,6 +221,51 @@
     @apply transition-none hover:translate-y-0;
   }
   .tiquet-trust-marquee {
+    animation: none;
+  }
+}
+
+@theme inline {
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+  @keyframes marquee {
+  from {
+    transform: translateX(0);
+    }
+  to {
+    transform: translateX(calc(-100% - var(--gap)));
+    }
+  }
+  @keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+    }
+  to {
+    transform: translateY(calc(-100% - var(--gap)));
+    }
+  }
+}
+
+
+@keyframes tiquet-hero-pan {
+  0% {
+    background-position: 35% 40%;
+  }
+  50% {
+    background-position: 65% 60%;
+  }
+  100% {
+    background-position: 35% 40%;
+  }
+}
+
+.tiquet-hero-pan {
+  background-size: 135% auto;
+  animation: tiquet-hero-pan 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiquet-hero-pan {
     animation: none;
   }
 }

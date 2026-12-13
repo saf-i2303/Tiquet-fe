@@ -1,111 +1,246 @@
-import {
-  ArrowRight,
-  CircleCheck,
-  Lock,
-  RotateCcw,
-  Search,
-  Sparkles,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+"use client";
+
+import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { ArrowRight, Search, Sparkles } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button-link";
+import { Marquee } from "@/components/ui/marquee";
 import { categoryMeta } from "@/lib/constants";
 
+const QUICK_CATEGORIES = Object.keys(categoryMeta).slice(0, 4) as Array<
+  keyof typeof categoryMeta
+>;
+
+const HERO_GALLERY_ROW_1 = [
+  {
+    title: "Live Vocal Stage",
+    image:
+      "url('https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=900&q=80'), url('/images/events/neon-nights.jpg')",
+  },
+  {
+    title: "Neon Nights Concert",
+    image: "url('/images/events/neon-nights.jpg')",
+  },
+  {
+    title: "Spotlight Singer",
+    image:
+      "url('https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=900&q=80'), url('/images/events/soundscape-festival.jpg')",
+  },
+  {
+    title: "Soundscape Festival",
+    image: "url('/images/events/soundscape-festival.jpg')",
+  },
+];
+
+const HERO_GALLERY_ROW_2 = [
+  {
+    title: "Jazz Under The Stars",
+    image: "url('/images/events/jazz-under-stars.jpg')",
+  },
+  {
+    title: "Main Stage Performance",
+    image:
+      "url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=900&q=80'), url('/images/events/jazz-under-stars.jpg')",
+  },
+  {
+    title: "Live Band Crowd",
+    image:
+      "url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=900&q=80'), url('/images/events/neon-nights.jpg')",
+  },
+  {
+    title: "Summit & Showcase",
+    image: "url('/images/events/startup-summit.jpg')",
+  },
+];
+
+function InteractiveLetters({
+  text,
+  accentOnHover = false,
+  className = "",
+}: {
+  text: string;
+  accentOnHover?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={`inline-flex flex-wrap justify-center ${className}`}>
+      {text.split("").map((char, idx) =>
+        char === " " ? (
+          <span key={`space-${idx}`} className="w-[0.28em]" aria-hidden="true" />
+        ) : (
+          <motion.span
+            key={`${char}-${idx}`}
+            whileHover={{
+              y: -8,
+              scale: 1.08,
+              transition: { type: "spring", stiffness: 420, damping: 18 },
+            }}
+            className={`inline-block cursor-default transition-colors duration-200 ${
+              accentOnHover
+                ? "text-white hover:text-gold-300 hover:drop-shadow-[0_0_26px_rgba(251,191,36,0.65)]"
+                : "text-white hover:text-white hover:drop-shadow-[0_0_28px_rgba(255,255,255,0.7)]"
+            }`}
+          >
+            {char}
+          </motion.span>
+        ),
+      )}
+    </span>
+  );
+}
+
 export function LandingHero() {
-  const categories = Object.keys(categoryMeta).slice(0, 4);
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = query.trim();
+    router.push(trimmed ? `/events?q=${encodeURIComponent(trimmed)}` : "/events");
+  }
 
   return (
-    <section className="relative overflow-hidden bg-navy-900 text-white">
-      {/* ───────────── Background Glow ───────────── */}
-      <div className="pointer-events-none absolute inset-0 flex justify-center overflow-hidden">
-        <div className="absolute -top-40 left-1/4 h-[400px] w-[400px] -translate-x-1/2 rounded-full bg-blue-500/20 blur-[100px]" />
-        <div className="absolute -bottom-20 right-1/4 h-[300px] w-[300px] translate-x-1/2 rounded-full bg-gold-500/15 blur-[80px]" />
+    <section className="relative overflow-hidden bg-navy-950 text-white">
+      {/* 1. Background Concert & Artist Photo Marquee (2 opposite rows) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex flex-col justify-center gap-4 overflow-hidden opacity-60"
+      >
+        <div className="-rotate-2 scale-105 space-y-4">
+          <Marquee className="py-0 [--duration:42s] [--gap:1rem]">
+            {HERO_GALLERY_ROW_1.map((item) => (
+              <div
+                key={item.title}
+                className="h-44 w-64 shrink-0 rounded-2xl border border-white/10 bg-cover bg-center shadow-lg sm:h-52 sm:w-80"
+                style={{ backgroundImage: item.image }}
+              />
+            ))}
+          </Marquee>
+
+          <Marquee reverse className="py-0 [--duration:46s] [--gap:1rem]">
+            {HERO_GALLERY_ROW_2.map((item) => (
+              <div
+                key={item.title}
+                className="h-44 w-64 shrink-0 rounded-2xl border border-white/10 bg-cover bg-center shadow-lg sm:h-52 sm:w-80"
+                style={{ backgroundImage: item.image }}
+              />
+            ))}
+          </Marquee>
+        </div>
       </div>
 
-      {/* Padding dipangkas signifikan agar compact */}
-      <div className="page-container relative z-10 flex flex-col items-center pt-12 pb-20 text-center lg:pt-16 lg:pb-24">
-        {/* Badge Atas */}
-        <Badge
-          tone="glass"
-          className="mb-5 border-white/20 bg-white/10 px-3 py-1 text-xs text-white backdrop-blur-md"
+      {/* 2. Cinematic Navy Vignette + Stage Light Glows for Crisp White Text Contrast */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-navy-950/80 via-navy-950/65 to-navy-950/92"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_15%,rgba(2,6,23,0.75)_100%)]"
+      />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-28 left-1/4 h-[340px] w-[340px] -translate-x-1/2 rounded-full bg-blue-500/20 blur-[110px]" />
+        <div className="absolute -bottom-24 right-1/4 h-[300px] w-[360px] translate-x-1/2 rounded-full bg-gold-500/20 blur-[100px]" />
+      </div>
+
+      {/* 3. Foreground Content */}
+      <div className="page-container relative z-10 flex flex-col items-center pt-14 pb-24 text-center lg:pt-20 lg:pb-32">
+        {/* Eyebrow Pill */}
+        <motion.span
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-md"
         >
-          <Sparkles className="mr-1.5 h-3.5 w-3.5 text-gold-300" />
-          Platform tiket resmi #1 di Indonesia
-        </Badge>
+          <Sparkles className="h-3.5 w-3.5 text-gold-300" aria-hidden />
+          Platform Tiket Resmi #1 di Indonesia
+        </motion.span>
 
-        {/* Judul Utama */}
-        <h1 className="type-hero max-w-3xl text-white">
-          Nonton event keren,{" "}
-          <span className="type-hero-accent text-gold-300">
-            Tinggal klik aja.
-          </span>
-        </h1>
+        {/* Interactive Alive White Typography */}
+        <motion.h1
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.05 }}
+          className="mt-6 flex flex-col items-center justify-center font-display leading-[0.9] tracking-[-0.04em] text-white"
+        >
+          <InteractiveLetters
+            text="TIQUET"
+            className="text-[clamp(3.75rem,13vw,8.75rem)] font-black uppercase drop-shadow-[0_10px_30px_rgba(2,6,23,0.6)]"
+          />
+          <InteractiveLetters
+            text="LIVE STAGE"
+            accentOnHover
+            className="mt-1 text-[clamp(2.5rem,9.5vw,6.25rem)] font-black uppercase drop-shadow-[0_10px_30px_rgba(2,6,23,0.6)]"
+          />
+        </motion.h1>
 
-        {/* Deskripsi (Jarak dirapatkan) */}
-        <p className="body-copy-lg mt-3 max-w-xl text-white/70">
-          Konser, festival, konferensi, hingga workshop dalam satu tempat.
-          Checkout cepat, pembayaran aman.
-        </p>
+        {/* Subtitle */}
+        <motion.p
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.14 }}
+          className="body-copy-lg mt-6 max-w-xl text-white/85 drop-shadow-xs"
+        >
+          Konser, festival, konferensi, hingga workshop dalam satu platform.
+          Checkout cepat, e-ticket resmi langsung terbit.
+        </motion.p>
 
-        {/* ───────────── PRIMARY CTA: Search Bar ───────────── */}
-        <div className="mt-7 w-full max-w-lg">
-          <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 p-1.5 pl-4 backdrop-blur-md transition-colors focus-within:bg-white/10 hover:bg-white/10">
-            <Search className="h-4 w-4 text-white/50" />
+        {/* Interactive Search Bar */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+          className="mt-8 w-full max-w-xl"
+        >
+          <form
+            onSubmit={handleSearch}
+            className="flex items-center gap-2 rounded-full border border-white/25 bg-white/95 p-1.5 pl-4 shadow-2xl shadow-navy-950/50 backdrop-blur-md transition duration-200 hover:scale-[1.01] focus-within:border-gold-400 focus-within:ring-4 focus-within:ring-gold-400/20"
+          >
+            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden />
             <input
               type="text"
-              placeholder="Cari event, artis, atau venue..."
-              className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/40"
-              disabled
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari konser, festival, artis, atau kota..."
+              aria-label="Cari event"
+              className="w-full bg-transparent text-sm text-navy-900 outline-none placeholder:text-muted"
             />
-            <ButtonLink
-              href="/events"
-              className="shrink-0 rounded-full bg-white px-6 py-2 text-navy-900 hover:bg-white/90"
+            <button
+              type="submit"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold-500 hover:text-navy-950"
             >
-              Cari
-            </ButtonLink>
-          </div>
+              Jelajahi <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
 
-          {/* Quick Links (Chips) */}
+          {/* Quick Category Chips */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <span className="mr-1 text-xs text-white/50">Populer:</span>
-            {categories.map((cat) => (
-              <a
+            <span className="mr-1 text-xs font-medium text-white/65">Populer:</span>
+            {QUICK_CATEGORIES.map((cat) => (
+              <Link
                 key={cat}
                 href={`/events?category=${cat}`}
-                className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-white/70 transition hover:bg-white/15 hover:text-white"
+                className="rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-md transition duration-200 hover:-translate-y-0.5 hover:border-gold-300 hover:bg-white hover:text-navy-900"
               >
-                {categoryMeta[cat as keyof typeof categoryMeta].label}
-              </a>
+                {categoryMeta[cat].label}
+              </Link>
             ))}
           </div>
-        </div>
+        </motion.div>
 
-        {/* ───────────── SECONDARY CTA (Text Link) ───────────── */}
-        <div className="mt-8 flex items-center justify-center gap-2 text-sm text-white/60">
+        {/* Secondary CTA for EO */}
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-2 text-sm text-white/75">
           <span>Punya event?</span>
           <ButtonLink
             href="/register"
             variant="ghost"
-            className="h-auto p-0 text-gold-300 hover:bg-transparent hover:text-gold-400"
+            size="sm"
+            className="h-auto p-0 font-semibold text-gold-300 hover:bg-transparent hover:text-gold-400"
           >
-            Jual tiket eventmu di sini{" "}
-            <ArrowRight className="ml-1 h-3.5 w-3.5" />
+            Jual tiket eventmu di sini <ArrowRight className="ml-1 h-3.5 w-3.5" />
           </ButtonLink>
-        </div>
-
-        {/* ───────────── Trust Indicators ───────────── */}
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[11px] font-medium text-white/50">
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 text-gold-300" aria-hidden />{" "}
-            Pembayaran aman
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <CircleCheck className="h-3.5 w-3.5 text-gold-300" aria-hidden />{" "}
-            100% Tiket resmi
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <RotateCcw className="h-3.5 w-3.5 text-gold-300" aria-hidden />{" "}
-            Refund transparan
-          </span>
         </div>
       </div>
     </section>

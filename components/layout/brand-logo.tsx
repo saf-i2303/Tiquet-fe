@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Ticket } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Logo({
@@ -15,18 +15,27 @@ export function Logo({
     <Link
       href="/"
       className={cn(
-        "relative z-10 inline-flex items-center gap-2.5 text-sm font-semibold tracking-[-0.01em] transition",
+        "relative z-10 inline-flex items-center gap-2.5 transition",
         tone === "light"
           ? "text-white hover:text-gold-300"
           : "text-navy-900 hover:text-gold-600",
         className,
       )}
     >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-gold-400 text-navy-950 shadow-lg shadow-gold-500/30">
-        <Ticket className="size-5" strokeWidth={2.5} />
+      <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white ring-1 ring-line/80 shadow-xs">
+        <Image
+          src="/images/tiquet-logo.jpg"
+          alt="Logo TIQUET"
+          width={36}
+          height={36}
+          priority
+          className="h-full w-full object-contain p-0.5"
+        />
       </span>
       <span className="flex flex-col leading-none">
-        <span>Tiquet</span>
+        <span className="font-display text-base font-extrabold tracking-[0.08em] uppercase">
+          TIQUET
+        </span>
         {showTagline && (
           <span
             className={cn(

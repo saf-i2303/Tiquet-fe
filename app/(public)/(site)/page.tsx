@@ -10,6 +10,7 @@ import {
   LandingTestimonials,
 } from "@/components/landing/closing";
 import { LandingHero } from "@/components/landing/hero";
+import { PageSpotlight } from "@/components/landing/page-spotlight";
 import { LandingTrustStrip } from "@/components/landing/trust-strip";
 import { LandingOrganizerCta } from "@/components/landing/organizer-cta";
 import {
@@ -31,7 +32,8 @@ export default async function HomePage() {
   const featured = await getFeaturedEvents(3);
 
   return (
-    <main>
+    <main className="relative bg-white">
+      <PageSpotlight />
       <LandingTrustStrip />
       <LandingHero />
       <LandingStats />
