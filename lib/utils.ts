@@ -78,7 +78,29 @@ export const toDateInput = (d: string | Date | null | undefined) => {
 
 export const toDateTimeInput = (d: string | Date | null | undefined) => {
   const date = toValidDate(d);
-  return date ? date.toISOString().slice(0, 16) : "";
+  if (!date) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
+/**
+ * Konversi input `datetime-local` (YYYY-MM-DDTHH:mm) ke RFC 3339 dengan offset
+ * zona waktu lokal browser (mis. 2027-03-10T14:00:00+07:00) agar diterima Go time.Time.
+ */
+export const toRfc3339Local = (value: string | null | undefined): string => {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return "";
+  // Jika sudah memiliki zona waktu (Z atau +HH:MM / -HH:MM), kembalikan langsung.
+  if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(trimmed)) return trimmed;
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return trimmed;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absOffset = Math.abs(offsetMinutes);
+  const offHours = pad(Math.floor(absOffset / 60));
+  const offMins = pad(absOffset % 60);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${sign}${offHours}:${offMins}`;
 };
 
 export const addHours = (date: Date, hours: number) =>

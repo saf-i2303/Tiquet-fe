@@ -1,16 +1,22 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Save } from "lucide-react";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
-import { categoryMeta, cities } from "@/lib/constants";
-import { getUserFromStorage } from "@/lib/api";
+import { ApiError, getApiErrorMessage, getFieldErrors, getUserFromStorage } from "@/lib/api";
 import { requireOrganizerId } from "@/lib/ownership";
-import { saveEvent } from "@/services/eventServices";
 import { toDateTimeInput } from "@/lib/utils";
+import {
+  listEventCategories,
+  saveEvent,
+  type ApiCategory,
+} from "@/services/eventServices";
+import { listVenues, type VenueRecord } from "@/services/venueServices";
 import type { Event, EventWithStats } from "@/types/event";
 
 export function EventForm({
@@ -21,134 +27,268 @@ export function EventForm({
   onSaved?: () => void;
 }) {
   const router = useRouter();
+  const [categories, setCategories] = useState<ApiCategory[]>([]);
+  const [venues, setVenues] = useState<VenueRecord[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(true);
+  const [optionsError, setOptionsError] = useState("");
+
+  const [title, setTitle] = useState(event?.title ?? "");
+  const [categoryId, setCategoryId] = useState<string>("");
+  const [venueId, setVenueId] = useState<string>("");
+  const [startAt, setStartAt] = useState(event ? toDateTimeInput(event.date) : "");
+  const [endAt, setEndAt] = useState(event?.endDate ? toDateTimeInput(event.endDate) : "");
+  const [description, setDescription] = useState(event?.description ?? "");
+  const [status, setStatus] = useState<Event["status"]>(event?.status ?? "draft");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const isPublished = event?.status === "published";
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      listEventCategories(),
+      listVenues().catch(() => [] as VenueRecord[]),
+    ])
+      .then(([cats, venueList]) => {
+        if (!active) return;
+        setCategories(cats);
+        setVenues(venueList);
+
+        if (cats.length > 0) {
+          const matchedCat = event
+            ? cats.find(
+                (item) =>
+                  item.slug.toLowerCase() === event.category.toLowerCase() ||
+                  item.name.toLowerCase() === event.category.toLowerCase(),
+              )
+            : undefined;
+          setCategoryId((prev) => prev || String(matchedCat?.id ?? cats[0].id));
+        }
+
+        if (event?.venue && venueList.length > 0) {
+          const matchedVenue = venueList.find(
+            (v) => v.name === event.venue && (!event.city || v.city === event.city),
+          );
+          if (matchedVenue) {
+            setVenueId((prev) => prev || matchedVenue.id);
+          }
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setOptionsError(getApiErrorMessage(err, "Gagal memuat kategori event dari server."));
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingOptions(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [event]);
 
   async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    const data = new FormData(formEvent.currentTarget);
-    const title = String(data.get("title") ?? "").trim();
-    const venue = String(data.get("venue") ?? "").trim();
-    const date = String(data.get("date") ?? "").trim();
+    if (submitting) return;
+    setErrorMsg("");
+    setFieldErrors({});
 
-    if (!title || !venue || !date) {
-      window.alert("Nama event, venue, dan tanggal wajib diisi.");
+    const nextFieldErrors: Record<string, string> = {};
+    const trimmedTitle = title.trim();
+    if (trimmedTitle.length < 3 || trimmedTitle.length > 150) {
+      nextFieldErrors.title = "Nama event harus 3 hingga 150 karakter.";
+    }
+    const parsedCategoryId = Number(categoryId);
+    if (!Number.isInteger(parsedCategoryId) || parsedCategoryId < 1) {
+      nextFieldErrors.category_id = "Pilih kategori event terlebih dahulu.";
+    }
+    if (!startAt) {
+      nextFieldErrors.start_at = "Waktu mulai wajib diisi.";
+    }
+    if (!endAt) {
+      nextFieldErrors.end_at = "Waktu selesai wajib diisi.";
+    } else if (startAt && new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+      nextFieldErrors.end_at = "Waktu selesai harus lebih akhir dari waktu mulai.";
+    }
+    if (status === "pending" && !venueId) {
+      nextFieldErrors.venue_id = "Venue wajib dipilih sebelum mengajukan moderasi.";
+    }
+    if (status === "pending" && !description.trim()) {
+      nextFieldErrors.description = "Deskripsi wajib diisi sebelum mengajukan moderasi.";
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setErrorMsg("Periksa kembali isian form yang ditandai.");
       return;
     }
 
     const user = getUserFromStorage();
     if (!user) {
-      window.alert("Sesi berakhir. Silakan masuk kembali.");
+      setErrorMsg("Sesi berakhir. Silakan masuk kembali.");
       return;
     }
 
+    setSubmitting(true);
     try {
-      await saveEvent({
+      const saved = await saveEvent({
         id: event?.id,
         organizerId: requireOrganizerId(user),
         organizerName: user.name,
-        title,
-        category: String(data.get("category") ?? "music") as Event["category"],
-        city: String(data.get("city") ?? "Jakarta"),
-        venue,
-        address: String(data.get("address") ?? ""),
-        date,
-        endDate: String(data.get("endDate") ?? "") || undefined,
-        description: String(data.get("description") ?? ""),
-        status: String(data.get("status") ?? "draft") as Event["status"],
+        title: trimmedTitle,
+        categoryId: parsedCategoryId,
+        venueId,
+        date: startAt,
+        endDate: endAt,
+        description: description.trim(),
+        status,
       });
-      onSaved?.();
+      if (onSaved) {
+        onSaved();
+      } else {
+        router.push(`/organizer/events/${saved.id}`);
+      }
       router.refresh();
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Gagal menyimpan event.");
+      if (error instanceof ApiError) {
+        const parsed = getFieldErrors(error.payload?.details);
+        if (Object.keys(parsed).length > 0) {
+          setFieldErrors(parsed);
+        }
+        setErrorMsg(getApiErrorMessage(error, "Gagal menyimpan event."));
+      } else {
+        setErrorMsg(error instanceof Error ? error.message : "Gagal menyimpan event.");
+      }
+      setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
       {event && <input type="hidden" name="id" value={event.id} />}
 
-      <Card className="space-y-5 p-5 sm:p-6">
-        <CardHeader title="Informasi utama" description="Detail dasar yang tampil di halaman event." />
+      {isPublished && (
+        <Alert tone="warning">
+          Event ini sudah <strong>dipublikasikan</strong>. Perubahan jadwal atau detail utama dapat
+          dibatasi oleh aturan backend untuk menjaga konsistensi tiket yang sudah terjual.
+        </Alert>
+      )}
+      {optionsError && <Alert tone="danger">{optionsError}</Alert>}
+      {errorMsg && <Alert tone="danger">{errorMsg}</Alert>}
 
-        <Field label="Nama event" htmlFor="title">
+      <Card className="space-y-5 p-5 sm:p-6">
+        <CardHeader
+          title="Informasi utama"
+          description="Kategori dan venue diambil langsung dari backend."
+        />
+
+        <Field label="Nama event" htmlFor="title" error={fieldErrors.title}>
           <Input
             id="title"
             name="title"
             required
-            defaultValue={event?.title}
-            placeholder="Contoh: Neon Nights Festival 2026"
+            minLength={3}
+            maxLength={150}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Contoh: Konser Akustik Jakarta 2027"
           />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Kategori" htmlFor="category">
+          <Field label="Kategori event" htmlFor="category_id" error={fieldErrors.category_id}>
             <Select
-              id="category"
-              name="category"
-              defaultValue={event?.category ?? "music"}
+              id="category_id"
+              name="category_id"
+              value={categoryId}
+              disabled={loadingOptions || categories.length === 0}
+              onChange={(e) => setCategoryId(e.target.value)}
             >
-              {Object.entries(categoryMeta).map(([value, meta]) => (
-                <option key={value} value={value}>
-                  {meta.label}
+              {categories.length === 0 ? (
+                <option value="">
+                  {loadingOptions ? "Memuat kategori…" : "Kategori tidak tersedia"}
+                </option>
+              ) : (
+                categories.map((cat) => (
+                  <option key={cat.id} value={String(cat.id)}>
+                    {cat.name}
+                  </option>
+                ))
+              )}
+            </Select>
+          </Field>
+
+          <Field
+            label="Venue (opsional saat draft)"
+            htmlFor="venue_id"
+            error={fieldErrors.venue_id}
+            hint={
+              venues.length === 0
+                ? "Belum ada venue tersimpan. Tambahkan di menu Venue sebelum moderasi."
+                : "Wajib dipilih saat mengajukan moderasi."
+            }
+          >
+            <Select
+              id="venue_id"
+              name="venue_id"
+              value={venueId}
+              disabled={loadingOptions}
+              onChange={(e) => setVenueId(e.target.value)}
+            >
+              <option value="">— Belum pilih venue (draft) —</option>
+              {venues.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} ({v.city})
                 </option>
               ))}
             </Select>
           </Field>
+        </div>
 
-          <Field label="Kota" htmlFor="city">
-            <Select id="city" name="city" defaultValue={event?.city ?? "Jakarta"}>
-              {cities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </Select>
-          </Field>
+        <p className="text-xs text-muted">
+          Butuh venue baru?{" "}
+          <Link href="/organizer/venues" className="font-semibold text-navy-900 underline">
+            Kelola daftar venue EO
+          </Link>
+          .
+        </p>
+      </Card>
 
-          <Field label="Venue" htmlFor="venue">
+      <Card className="space-y-5 p-5 sm:p-6">
+        <CardHeader
+          title={<>Jadwal &amp; deskripsi</>}
+          description="Waktu lokal otomatis dikonversi ke format RFC 3339 sesuai zona waktu perangkat."
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Waktu mulai" htmlFor="start_at" error={fieldErrors.start_at}>
             <Input
-              id="venue"
-              name="venue"
+              id="start_at"
+              name="start_at"
+              type="datetime-local"
               required
-              defaultValue={event?.venue}
-              placeholder="Nama venue"
+              value={startAt}
+              onChange={(e) => setStartAt(e.target.value)}
             />
           </Field>
 
           <Field
-            label="Alamat lengkap"
-            htmlFor="address"
-            hint="Membantu peserta menemukan lokasi event."
+            label="Waktu selesai"
+            htmlFor="end_at"
+            error={fieldErrors.end_at}
+            hint="Wajib lebih akhir dari waktu mulai."
           >
             <Input
-              id="address"
-              name="address"
-              defaultValue={event?.address}
-              placeholder="Jl. ..."
-            />
-          </Field>
-        </div>
-      </Card>
-
-      <Card className="space-y-5 p-5 sm:p-6">
-        <CardHeader title={<>Jadwal &amp; deskripsi</>} description="Atur waktu tayang dan ceritakan acaranya." />
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Mulai" htmlFor="date">
-            <Input
-              id="date"
-              name="date"
+              id="end_at"
+              name="end_at"
               type="datetime-local"
               required
-              defaultValue={event ? toDateTimeInput(event.date) : ""}
-            />
-          </Field>
-
-          <Field label="Selesai (opsional)" htmlFor="endDate">
-            <Input
-              id="endDate"
-              name="endDate"
-              type="datetime-local"
-              defaultValue={event?.endDate ? toDateTimeInput(event.endDate) : ""}
+              value={endAt}
+              onChange={(e) => setEndAt(e.target.value)}
             />
           </Field>
         </div>
@@ -156,14 +296,17 @@ export function EventForm({
         <Field
           label="Deskripsi event"
           htmlFor="description"
-          hint="Ceritakan lineup, agenda, dan hal yang bikin event ini seru."
+          error={fieldErrors.description}
+          hint="Opsional saat draft, wajib diisi sebelum mengajukan moderasi."
         >
           <Textarea
             id="description"
             name="description"
             rows={5}
-            defaultValue={event?.description}
-            placeholder="Ceritakan lineup, agenda, dan hal yang bikin event ini seru."
+            maxLength={5000}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Contoh: Pertunjukan akustik dengan dua sesi, lineup musisi lokal, dan area kuliner."
           />
         </Field>
       </Card>
@@ -171,57 +314,68 @@ export function EventForm({
       <Card className="space-y-5 p-5 sm:p-6">
         <CardHeader title="Status publikasi" description="Tentukan kondisi event setelah disimpan." />
         <div className="grid gap-3 sm:grid-cols-2">
-          {event?.status === "published" && (
+          {isPublished ? (
             <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
               <input
                 type="radio"
                 name="status"
                 value="published"
-                defaultChecked
+                checked={status === "published"}
+                onChange={() => setStatus("published")}
                 className="mt-0.5 h-4 w-4 accent-gold-500"
               />
               <span>
                 <span className="block text-sm font-semibold text-navy-900">Tetap tayang</span>
                 <span className="block text-xs text-muted">
-                  Perubahan langsung tampil tanpa moderasi ulang.
+                  Simpan perubahan yang diizinkan pada event tayang.
                 </span>
               </span>
             </label>
+          ) : (
+            <>
+              <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
+                <input
+                  type="radio"
+                  name="status"
+                  value="draft"
+                  checked={status === "draft"}
+                  onChange={() => setStatus("draft")}
+                  className="mt-0.5 h-4 w-4 accent-gold-500"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-navy-900">
+                    Simpan sebagai draft
+                  </span>
+                  <span className="block text-xs text-muted">
+                    Venue &amp; deskripsi bisa dilengkapi sebelum moderasi.
+                  </span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
+                <input
+                  type="radio"
+                  name="status"
+                  value="pending"
+                  checked={status === "pending"}
+                  onChange={() => setStatus("pending")}
+                  className="mt-0.5 h-4 w-4 accent-gold-500"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-navy-900">Ajukan moderasi</span>
+                  <span className="block text-xs text-muted">
+                    Super admin akan meninjau event (wajib venue, deskripsi, dan kategori tiket).
+                  </span>
+                </span>
+              </label>
+            </>
           )}
-          <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
-            <input
-              type="radio"
-              name="status"
-              value="draft"
-              defaultChecked={!event || event.status === "draft"}
-              className="mt-0.5 h-4 w-4 accent-gold-500"
-            />
-            <span>
-              <span className="block text-sm font-semibold text-navy-900">
-                Simpan sebagai draft
-              </span>
-              <span className="block text-xs text-muted">Bisa diedit kapan saja.</span>
-            </span>
-          </label>
-          <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
-            <input
-              type="radio"
-              name="status"
-              value="pending"
-              defaultChecked={event?.status === "pending" || event?.status === "rejected"}
-              className="mt-0.5 h-4 w-4 accent-gold-500"
-            />
-            <span>
-              <span className="block text-sm font-semibold text-navy-900">Ajukan moderasi</span>
-              <span className="block text-xs text-muted">Super admin akan meninjau event.</span>
-            </span>
-          </label>
         </div>
       </Card>
 
       <div className="flex justify-end">
-        <Button type="submit">
-          <Save className="h-4 w-4" aria-hidden="true" /> Simpan event
+        <Button type="submit" disabled={submitting || loadingOptions}>
+          <Save className="h-4 w-4" aria-hidden="true" />{" "}
+          {submitting ? "Menyimpan…" : "Simpan event"}
         </Button>
       </div>
     </form>

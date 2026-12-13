@@ -34,7 +34,14 @@ export function SiteHeader({
 }) {
   const pathname = usePathname();
   const isLanding = pathname === "/";
-  const navLinks = isLanding ? landingLinks : links;
+  const tiketSayaHref = user ? "/tickets" : "/guest/tickets";
+  const navLinks = isLanding
+    ? [...landingLinks, { href: tiketSayaHref, label: "Tiket Saya" }]
+    : links.map((item) =>
+        item.href === "/tickets" && !user
+          ? { ...item, href: "/guest/tickets" }
+          : item,
+      );
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [activeHash, setActiveHash] = useState("");
