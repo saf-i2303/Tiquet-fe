@@ -15,7 +15,7 @@ import { DetailHeader } from "@/components/ui/detail-header";
 import { Price } from "@/components/ui/price";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { useAuth } from "@/components/providers/auth-provider";
-import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
+import { ApiError, getApiErrorMessage, getUserFromStorage } from "@/lib/api";
 import { orderStatusMeta } from "@/lib/constants";
 import { requireOwnedOrder } from "@/lib/ownership";
 import { PREVIEW_MODE, previewSession } from "@/lib/preview";
@@ -106,8 +106,8 @@ export default function CheckoutPage() {
 
   if (isLoading || !session) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       </main>
@@ -169,7 +169,11 @@ export default function CheckoutPage() {
       );
       setIsPaying(false);
     } catch (error) {
-      setErrorMsg(getApiErrorMessage(error, "Gagal memulai pembayaran."));
+      if (error instanceof ApiError && error.status === 502) {
+        setErrorMsg("Pembayaran gagal diproses. Coba lagi atau cek status pembayaran. Status order belum dikonfirmasi terbayar.");
+      } else {
+        setErrorMsg(getApiErrorMessage(error, "Gagal memulai pembayaran."));
+      }
       setIsPaying(false);
     }
   }
@@ -177,7 +181,7 @@ export default function CheckoutPage() {
   const canPay = order.status === "pending";
 
   return (
-    <main>
+    <main className="section-stack">
       <Script
         id="midtrans-snap"
         src={SNAP_SCRIPT_URL}
@@ -196,12 +200,12 @@ export default function CheckoutPage() {
       />
 
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
       {snapError && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {snapError}
         </Alert>
       )}

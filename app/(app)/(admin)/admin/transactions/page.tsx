@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Receipt, Ticket, TrendingUp, Wallet } from "lucide-react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -16,7 +15,6 @@ import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { orderStatusMeta } from "@/lib/constants";
-import { sampleAdminOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
 import {
   getAdminAnalyticsOverview,
@@ -86,12 +84,8 @@ export default function AdminTransactionsPage({
     };
   }, []);
 
-  // Endpoint daftar order admin belum tersedia; tabel memakai data contoh.
-  const usingSample = orders.length === 0;
-  const source = usingSample ? sampleAdminOrders : orders;
-
   const needle = q.trim().toLowerCase();
-  const filtered = source.filter((order) => {
+  const filtered = orders.filter((order) => {
     const matchStatus = !status || order.status === status;
     const matchQuery =
       !needle ||
@@ -102,18 +96,17 @@ export default function AdminTransactionsPage({
     return matchStatus && matchQuery;
   });
 
-  // Angka ringkasan memakai overview analytics; jumlah order belum punya list endpoint.
   const gmv = overview?.revenue ?? 0;
-  const totalTransactions = overview?.orders ?? source.length;
+  const totalTransactions = overview?.orders ?? orders.length;
   const tickets = overview?.tickets_sold ?? 0;
   const pending = overview
     ? Math.max(0, overview.orders - overview.paid_orders)
-    : source.filter((order) => order.status === "pending").length;
+    : orders.filter((order) => order.status === "pending").length;
 
   const statusData: DonutSlice[] = statusOrder
     .map((key) => ({
       label: orderStatusMeta[key]?.label ?? key,
-      value: source.filter((order) => order.status === key).length,
+      value: orders.filter((order) => order.status === key).length,
       color: statusPalette[key],
     }))
     .filter((slice) => slice.value > 0);
@@ -124,14 +117,14 @@ export default function AdminTransactionsPage({
   }));
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -194,35 +187,22 @@ export default function AdminTransactionsPage({
 
         <Card className="p-5">
           <CardHeader
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                Status transaksi
-                {usingSample && <SampleDataNote />}
-              </span>
-            }
+            title="Status transaksi"
             description="Komposisi order berdasarkan status."
           />
           <div className="mt-4">
             <DonutChart
               data={statusData}
               centerLabel="order"
-              centerValue={source.length.toLocaleString("id-ID")}
+              centerValue={orders.length.toLocaleString("id-ID")}
               valueFormatter={(value) => `${value.toLocaleString("id-ID")} order`}
             />
           </div>
         </Card>
       </div>
 
-      {usingSample && (
-        <div className="mb-4">
-          <SampleDataNote>
-            Daftar transaksi contoh. Endpoint daftar order admin belum tersedia.
-          </SampleDataNote>
-        </div>
-      )}
-
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={statusFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/transactions${filter.value ? `?status=${filter.value}` : ""}`,
@@ -236,8 +216,12 @@ export default function AdminTransactionsPage({
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Receipt className="h-6 w-6" />}
-          title="Transaksi tidak ditemukan"
-          description="Coba ubah filter status atau kata kunci pencarian."
+          title={orders.length === 0 ? "Belum ada transaksi" : "Transaksi tidak ditemukan"}
+          description={
+            orders.length === 0
+              ? "Transaksi akan muncul di sini setelah pembeli menyelesaikan order."
+              : "Coba ubah filter status atau kata kunci pencarian."
+          }
         />
       ) : (
         <Card className="overflow-hidden">

@@ -127,8 +127,8 @@ export default function AdminUserDetailPage({
 
   if (isLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       </main>
@@ -136,8 +136,8 @@ export default function AdminUserDetailPage({
   }
   if (errorMsg) {
     return (
-      <main>
-        <Alert tone="danger" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       </main>
@@ -153,7 +153,7 @@ export default function AdminUserDetailPage({
   );
 
   return (
-    <main>
+    <main className="section-stack">
       <DetailHeader
         backHref="/admin/users"
         backLabel="Kembali ke daftar pengguna"
@@ -187,18 +187,18 @@ export default function AdminUserDetailPage({
       />
 
       {notice && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           {notice}
         </Alert>
       )}
       {actionError && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {actionError}
         </Alert>
       )}
 
       {user.status === "suspended" && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           Akun ini sedang ditangguhkan. Pengguna tidak bisa login sampai diaktifkan kembali.
         </Alert>
       )}

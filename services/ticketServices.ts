@@ -4,7 +4,7 @@ import type { Ticket, TicketStatus } from "@/types/ticket";
 
 /* --------------------------- Backend wire types -------------------------- */
 
-interface ApiTicket {
+export interface ApiTicket {
   id: string;
   code: string;
   status: string;
@@ -35,7 +35,7 @@ function toTicketStatus(status: string): TicketStatus {
   return "active";
 }
 
-function toTicket(item: ApiTicket): Ticket {
+export function toTicket(item: ApiTicket, holderName = ""): Ticket {
   return {
     id: item.id,
     orderId: item.order_id,
@@ -45,7 +45,7 @@ function toTicket(item: ApiTicket): Ticket {
     venue: item.venue_name ?? "",
     city: item.venue_city ?? "",
     ticketTypeName: item.ticket_name,
-    holderName: "",
+    holderName,
     status: toTicketStatus(item.status),
     qrToken: item.qr_payload,
     checkedInAt: item.used_at ?? undefined,
@@ -67,7 +67,7 @@ export async function getTicketsByCustomer(
   const response = await api.get<ApiResponse<Paginated<ApiTicket>>>(
     `/tickets${buildQuery(query)}`,
   );
-  return (unwrap(response)?.items ?? []).map(toTicket);
+  return (unwrap(response)?.items ?? []).map((item) => toTicket(item));
 }
 
 export async function getTicketById(id: string): Promise<Ticket | undefined> {
@@ -86,7 +86,7 @@ export async function getTicketsForOrder(orderId: string): Promise<Ticket[]> {
   const response = await api.get<ApiResponse<ApiTicket[]>>(
     `/orders/${encodeURIComponent(orderId)}/tickets`,
   );
-  return (unwrap(response) ?? []).map(toTicket);
+  return (unwrap(response) ?? []).map((item) => toTicket(item));
 }
 
 /* --------------------- Endpoint backend: Ticket (publik) ------------------ */
@@ -131,6 +131,18 @@ export async function listPublicTickets(eventId: string): Promise<TicketTypeReco
   return unwrap(
     await api.get<ApiResponse<TicketTypeRecord[]>>(
       `/events/${encodeURIComponent(eventId)}/tickets`,
+    ),
+  );
+}
+
+/** GET /api/v1/events/:id/tickets/:ticket_id (publik) */
+export async function getPublicTicket(
+  eventId: string,
+  ticketId: string,
+): Promise<TicketTypeRecord> {
+  return unwrap(
+    await api.get<ApiResponse<TicketTypeRecord>>(
+      `/events/${encodeURIComponent(eventId)}/tickets/${encodeURIComponent(ticketId)}`,
     ),
   );
 }

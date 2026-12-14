@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/layout/brand-logo";
 import { ProfileMenu } from "@/components/layout/profile-dropdown";
+import { NotificationMenu } from "@/components/layout/notification-menu";
 import { ButtonLink } from "@/components/ui/button-link";
 import {
   MobileNav,
@@ -102,7 +103,10 @@ export function SiteHeader({
 
         <div className="relative z-20 flex shrink-0 items-center gap-2">
           {loading ? null : !isLanding && user ? (
-            <ProfileMenu user={user} />
+            <>
+              <NotificationMenu />
+              <ProfileMenu user={user} />
+            </>
           ) : (
             <>
               <ButtonLink href="/login" variant="ghost" size="sm">

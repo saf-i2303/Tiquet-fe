@@ -84,7 +84,7 @@ export default function EventTicketsPage({
   );
 
   return (
-    <main>
+    <main className="section-stack">
       <BackLink href={`/organizer/events/${ownedEvent.id}`} label="Kembali ke detail event" />
 
       <PageHeader

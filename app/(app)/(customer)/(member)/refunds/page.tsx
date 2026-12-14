@@ -93,7 +93,7 @@ export default function CustomerRefundsPage() {
   }
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Bantuan transaksi"
         title="Refund tiket"
@@ -106,17 +106,17 @@ export default function CustomerRefundsPage() {
       />
 
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data refund...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
       {notice && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           {notice}
         </Alert>
       )}

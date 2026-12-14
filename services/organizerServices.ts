@@ -11,7 +11,7 @@ import type {
   OrganizerPayout,
   OrganizerStatus,
 } from "@/types/organizer";
-import type { Order } from "@/types/order";
+import type { ApiOrder, Order } from "@/types/order";
 import { enrichOrganizerEvents, listOrganizerEvents } from "@/services/eventServices";
 
 /* --------------------------- Backend wire types -------------------------- */
@@ -197,14 +197,73 @@ export async function getOrganizerEvents(_organizerId: string): Promise<EventWit
   );
 }
 
-/** Backend tidak memiliki endpoint organizer/transactions; daftar transaksi belum tersedia. */
-export async function getOrganizerTransactions(_organizerId: string): Promise<Order[]> {
-  return [];
+interface ApiOrganizerOrder extends ApiOrder {
+  customer_name: string;
+  customer_email: string;
+  organizer_id?: string;
+  organizer_name?: string;
+}
+
+function toOrganizerOrder(item: ApiOrganizerOrder): Order {
+  const status: Order["status"] =
+    item.status === "paid" ||
+    item.status === "expired" ||
+    item.status === "cancelled" ||
+    item.status === "pending"
+      ? item.status
+      : "pending";
+
+  return {
+    id: item.id,
+    eventId: item.event_id,
+    eventTitle: item.event_title,
+    eventDate: item.created_at,
+    venue: "",
+    customerId: "",
+    customerName: item.customer_name ?? "",
+    customerEmail: item.customer_email ?? "",
+    customerPhone: "",
+    status,
+    items: (item.items ?? []).map((line) => ({
+      ticketTypeId: line.ticket_type_id,
+      ticketTypeName: line.ticket_name,
+      price: line.unit_price,
+      qty: line.quantity,
+      subtotal: line.subtotal,
+    })),
+    subtotal: item.subtotal,
+    serviceFee: item.platform_fee,
+    total: item.total,
+    createdAt: item.created_at,
+    expiresAt: item.expires_at,
+    paidAt: item.paid_at ?? undefined,
+  };
+}
+
+/**
+ * GET /api/v1/organizer/orders
+ * Endpoint ini sudah ter-scope ke organizer dari JWT, jadi tidak menerima
+ * organizer_id dari klien (mencegah data tenant lain ikut terbaca).
+ */
+export async function getOrganizerTransactions(
+  _organizerId: string,
+  params: { status?: string; q?: string; page?: number; limit?: number } = {},
+): Promise<Order[]> {
+  const response = await api.get<ApiResponse<Paginated<ApiOrganizerOrder>>>(
+    "/organizer/orders",
+    {
+      status: params.status,
+      q: params.q,
+      page: params.page ?? 1,
+      limit: params.limit ?? 100,
+    } as QueryParams,
+  );
+  return (unwrap(response)?.items ?? []).map(toOrganizerOrder);
 }
 
 export async function getOrganizerStats(organizerId: string) {
   const [organizerEvents, overview] = await Promise.all([
-    getOrganizerEvents(organizerId),
+    getOrganizerEvents(organizerId).catch(() => [] as EventWithStats[]),
     getOrganizerAnalyticsOverview().catch(() => undefined),
   ]);
 
@@ -235,11 +294,18 @@ export async function getOrganizerPayouts(
   _organizerId: string,
   params: { status?: string; page?: number; limit?: number } = {},
 ): Promise<OrganizerPayoutRecord[]> {
-  const response = await api.get<ApiResponse<Paginated<ApiPayout>>>(
-    "/organizer/payouts",
-    { ...params, status: toWirePayoutStatus(params.status) } as QueryParams,
-  );
-  return (unwrap(response)?.items ?? []).map(toPayout);
+  try {
+    const response = await api.get<ApiResponse<Paginated<ApiPayout>>>(
+      "/organizer/payouts",
+      { ...params, status: toWirePayoutStatus(params.status) } as QueryParams,
+    );
+    return (unwrap(response)?.items ?? []).map(toPayout);
+  } catch (error) {
+    // Backend belum menyediakan endpoint payout; anggap riwayat kosong agar
+    // halaman tetap bisa dipakai (bukan blank putih).
+    if (error instanceof ApiError && error.status === 404) return [];
+    throw error;
+  }
 }
 
 export async function getOrganizerPayoutById(
@@ -424,13 +490,37 @@ export async function updateOrganizerProfile(
   );
 }
 
-/** POST /api/v1/organizer/documents — metadata JSON, bukan multipart. */
-export async function addOrganizerDocument(
-  payload: { doc_type: OrganizerDocumentRecord["doc_type"]; file_name: string },
-): Promise<OrganizerDocumentRecord> {
+/** POST /api/v1/organizer/documents — multipart bila `file` diisi, JSON metadata bila tidak. */
+export async function addOrganizerDocument(payload: {
+  doc_type: OrganizerDocumentRecord["doc_type"];
+  file?: File;
+  file_name?: string;
+}): Promise<OrganizerDocumentRecord> {
+  if (payload.file) {
+    const formData = new FormData();
+    formData.append("doc_type", payload.doc_type);
+    formData.append("file", payload.file);
+    return unwrap(
+      await api.upload<ApiResponse<OrganizerDocumentRecord>>(
+        "/organizer/documents",
+        formData,
+      ),
+    );
+  }
+
   return unwrap(
-    await api.post<ApiResponse<OrganizerDocumentRecord>>("/organizer/documents", payload),
+    await api.post<ApiResponse<OrganizerDocumentRecord>>("/organizer/documents", {
+      doc_type: payload.doc_type,
+      file_name: payload.file_name,
+    }),
   );
+}
+
+/** GET /api/v1/organizer-documents/:id — unduh berkas dokumen privat. */
+export async function downloadOrganizerDocument(id: string): Promise<Blob> {
+  return api.download(`/organizer-documents/${encodeURIComponent(id)}`, {
+    headers: { Accept: "*/*" },
+  });
 }
 
 /** GET /api/v1/organizer/documents */

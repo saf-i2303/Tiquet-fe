@@ -139,7 +139,7 @@ export default function AdminActivityPage({
   const volumeData = volumePoints;
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Audit trail"
         title="Log aktivitas"
@@ -147,12 +147,12 @@ export default function AdminActivityPage({
       />
 
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -221,7 +221,7 @@ export default function AdminActivityPage({
       </div>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={actorFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/activity${filter.value ? `?actor=${filter.value}` : ""}`,

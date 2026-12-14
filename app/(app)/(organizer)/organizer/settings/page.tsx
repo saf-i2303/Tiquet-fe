@@ -1,266 +1,237 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  CreditCard,
+  FileCheck2,
+  LineChart,
+  ShieldCheck,
+  UserCog,
+  Users,
+} from "lucide-react";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Card, CardHeader } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { SummaryRow } from "@/components/ui/summary-row";
+import { organizerStatusMeta } from "@/lib/constants";
+import { getApiErrorMessage } from "@/lib/api";
+import { formatDate } from "@/lib/utils";
+import {
+  getOrganizerProfile,
+  listOrganizerDocuments,
+  listStaff,
+  type OrganizerDocumentRecord,
+  type OrganizerProfileRecord,
+  type StaffRecord,
+} from "@/services/organizerServices";
+
+function toOrganizerStatus(status?: string) {
+  if (status === "verified" || status === "rejected" || status === "suspended") {
+    return status;
+  }
+  return "pending";
+}
+
+interface HubItem {
+  href: string;
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  meta: string;
+}
 
 export default function OrganizerSettingsPage() {
-  // State Profil Organisasi & Rekening Payout
-  const [organizer, setOrganizer] = useState({
-    orgName: 'Konser Nusantara Live',
-    orgEmail: 'halo@konsernusantara.id',
-    orgDescription: 'Promotor event musik dan festival independen di Indonesia.',
-    bankName: 'BCA',
-    accountNumber: '1234567890',
-    accountHolderName: 'PT Konser Nusantara Live',
-  });
+  const [profile, setProfile] = useState<OrganizerProfileRecord | null>(null);
+  const [staff, setStaff] = useState<StaffRecord[]>([]);
+  const [documents, setDocuments] = useState<OrganizerDocumentRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
 
-  // State Manajemen Gate Staff
-  const [newStaff, setNewStaff] = useState({ email: '', gate: 'Gate Utama' });
-  const [staffList, setStaffList] = useState([
-    { id: 1, name: 'Budi Santoso', email: 'budi@example.com', gate: 'Gate VIP', active: true },
-    { id: 2, name: 'Siti Aminah', email: 'siti@example.com', gate: 'Gate Festival A', active: true },
-  ]);
+  useEffect(() => {
+    let active = true;
 
-  const handleAddStaff = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newStaff.email) return;
-    setStaffList([
-      ...staffList,
-      {
-        id: Date.now(),
-        name: 'Menunggu Konfirmasi',
-        email: newStaff.email,
-        gate: newStaff.gate,
-        active: true,
-      },
-    ]);
-    setNewStaff({ email: '', gate: 'Gate Utama' });
-  };
+    Promise.all([
+      getOrganizerProfile(),
+      listStaff().catch(() => [] as StaffRecord[]),
+      listOrganizerDocuments().catch(() => [] as OrganizerDocumentRecord[]),
+    ])
+      .then(([nextProfile, nextStaff, nextDocuments]) => {
+        if (!active) return;
+        setProfile(nextProfile);
+        setStaff(nextStaff);
+        setDocuments(nextDocuments);
+        setErrorMsg("");
+      })
+      .catch((error) => {
+        if (!active) return;
+        setProfile(null);
+        setStaff([]);
+        setDocuments([]);
+        setErrorMsg(
+          getApiErrorMessage(error, "Gagal memuat pengaturan organizer."),
+        );
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
-  const toggleStaffActive = (id: number) => {
-    setStaffList(
-      staffList.map((staff) => (staff.id === id ? { ...staff, active: !staff.active } : staff))
-    );
-  };
+    return () => {
+      active = false;
+    };
+  }, [reloadToken]);
 
-  const removeStaff = (id: number) => {
-    setStaffList(staffList.filter((staff) => staff.id !== id));
-  };
+  function handleRetry() {
+    setIsLoading(true);
+    setErrorMsg("");
+    setReloadToken((value) => value + 1);
+  }
+
+  const hubItems: HubItem[] = [
+    {
+      href: "/organizer/profile",
+      title: "Profil organizer",
+      description:
+        "Ubah nama, email resmi, telepon, dan deskripsi organizer yang tampil di halaman event.",
+      icon: <UserCog className="h-4 w-4" aria-hidden="true" />,
+      meta: "Identitas publik EO",
+    },
+    {
+      href: "/organizer/verification",
+      title: "Verifikasi & dokumen",
+      description:
+        "Unggah dokumen legal dan kirim pengajuan verifikasi agar event dapat tayang.",
+      icon: <FileCheck2 className="h-4 w-4" aria-hidden="true" />,
+      meta: `${documents.length} dokumen terunggah`,
+    },
+    {
+      href: "/organizer/team",
+      title: "Tim & petugas",
+      description:
+        "Kelola anggota tim dan akses gate staff untuk memindai tiket di lokasi acara.",
+      icon: <Users className="h-4 w-4" aria-hidden="true" />,
+      meta: `${staff.length} anggota terdaftar`,
+    },
+    {
+      href: "/organizer/payouts",
+      title: "Pencairan dana",
+      description:
+        "Pantau pengajuan pencairan hasil penjualan tiket dan status pembayarannya.",
+      icon: <CreditCard className="h-4 w-4" aria-hidden="true" />,
+      meta: "Keuangan organizer",
+    },
+    {
+      href: "/organizer/reports",
+      title: "Laporan penjualan",
+      description:
+        "Lihat performa penjualan tiket per event dan analisis pendapatan organizer.",
+      icon: <LineChart className="h-4 w-4" aria-hidden="true" />,
+      meta: "Analitik penjualan",
+    },
+    {
+      href: "/organizer/account",
+      title: "Akun & keamanan",
+      description:
+        "Perbarui profil akun login organizer dan kredensial keamanan akun.",
+      icon: <ShieldCheck className="h-4 w-4" aria-hidden="true" />,
+      meta: "Akun pengguna",
+    },
+  ];
 
   return (
-    <div className="page-container py-8 space-y-8">
-      {/* Header Halaman */}
-      <div>
-        <span className="eyebrow text-muted">ORGANIZER WORKSPACE</span>
-        <h1 className="type-page text-navy-900 mt-1">Pengaturan Organizer</h1>
-        <p className="body-copy text-muted mt-1">
-          Kelola identitas Event Organizer, rekening pencairan dana, dan tim gate staff lapangan.
-        </p>
-      </div>
+    <main className="section-stack">
+      <PageHeader
+        kicker="Pengaturan organizer"
+        title="Pusat pengaturan"
+        subtitle="Kelola identitas organizer, verifikasi, tim, dan keuangan dari satu tempat."
+      />
 
-      <div className="space-y-6">
-        {/* 1. SECTION: Profil Organisasi */}
-        <div className="card p-6 sm:p-8 space-y-6">
-          <div>
-            <h2 className="type-subhead text-navy-900 text-lg">Profil Organisasi</h2>
-            <p className="body-copy text-muted text-xs mt-0.5">
-              Identitas ini akan tampil pada halaman detail event dan e-ticket pembeli.
-            </p>
-          </div>
+      {isLoading && (
+        <Alert tone="info" className="mb-5">
+          Memuat pengaturan organizer...
+        </Alert>
+      )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="label">Nama Organisasi / EO</label>
-              <input
-                type="text"
-                className="input"
-                value={organizer.orgName}
-                onChange={(e) => setOrganizer({ ...organizer, orgName: e.target.value })}
+      {errorMsg && !isLoading && (
+        <div className="mb-5 space-y-3">
+          <Alert tone="danger">{errorMsg}</Alert>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleRetry}
+          >
+            Coba lagi
+          </Button>
+        </div>
+      )}
+
+      {!isLoading && !errorMsg && profile && (
+        <div className="section-stack">
+          <Card className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="eyebrow text-muted">Organizer</p>
+                <h2 className="type-subhead mt-1 text-lg text-navy-900">
+                  {profile.name}
+                </h2>
+                <p className="body-copy mt-1 text-sm text-muted">
+                  {profile.description || "Belum ada deskripsi organizer."}
+                </p>
+              </div>
+              <StatusBadge
+                value={toOrganizerStatus(profile.verification_status)}
+                map={organizerStatusMeta}
               />
             </div>
-            <div>
-              <label className="label">Email Resmi EO</label>
-              <input
-                type="email"
-                className="input"
-                value={organizer.orgEmail}
-                onChange={(e) => setOrganizer({ ...organizer, orgEmail: e.target.value })}
-              />
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <SummaryRow label="Email resmi">
+                <span className="block max-w-[12rem] truncate">
+                  {profile.contact_email || "Belum diatur"}
+                </span>
+              </SummaryRow>
+              <SummaryRow label="Telepon">
+                {profile.contact_phone || "Belum diatur"}
+              </SummaryRow>
+              <SummaryRow label="Bergabung">
+                {formatDate(profile.created_at)}
+              </SummaryRow>
+              <SummaryRow label="Terverifikasi">
+                {profile.verified_at ? formatDate(profile.verified_at) : "Belum"}
+              </SummaryRow>
             </div>
-          </div>
+          </Card>
 
-          <div>
-            <label className="label">Deskripsi Singkat</label>
-            <textarea
-              className="input min-h-[90px]"
-              value={organizer.orgDescription}
-              onChange={(e) => setOrganizer({ ...organizer, orgDescription: e.target.value })}
-            />
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <button type="button" className="btn-primary">
-              Simpan Profil Organisasi
-            </button>
+          <div className="grid gap-5 sm:grid-cols-2">
+            {hubItems.map((item) => (
+              <Card key={item.href} className="flex flex-col p-5">
+                <CardHeader
+                  title={
+                    <span className="flex items-center gap-2">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-canvas text-navy-700">
+                        {item.icon}
+                      </span>
+                      {item.title}
+                    </span>
+                  }
+                  description={item.description}
+                />
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+                  <span className="text-xs font-medium text-muted">{item.meta}</span>
+                  <ButtonLink href={item.href} variant="ghost" size="sm">
+                    Kelola <ArrowRight className="h-3.5 w-3.5" />
+                  </ButtonLink>
+                </div>
+              </Card>
+            ))}
           </div>
         </div>
-
-        {/* 2. SECTION: Rekening Payout */}
-        <div className="card p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="type-subhead text-navy-900 text-lg">Rekening Payout</h2>
-              <p className="body-copy text-muted text-xs mt-0.5">
-                Rekening tujuan untuk pencairan hasil penjualan tiket event Anda.
-              </p>
-            </div>
-            <span className="inline-flex w-fit items-center rounded-full bg-gold-100 px-3 py-1 text-xs font-semibold text-gold-600">
-              Terverifikasi
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label className="label">Nama Bank</label>
-              <select
-                className="input"
-                value={organizer.bankName}
-                onChange={(e) => setOrganizer({ ...organizer, bankName: e.target.value })}
-              >
-                <option value="BCA">BCA</option>
-                <option value="Mandiri">Mandiri</option>
-                <option value="BNI">BNI</option>
-                <option value="BRI">BRI</option>
-                <option value="CIMB Niaga">CIMB Niaga</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Nomor Rekening</label>
-              <input
-                type="text"
-                className="input"
-                value={organizer.accountNumber}
-                onChange={(e) => setOrganizer({ ...organizer, accountNumber: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="label">Nama Pemilik Rekening</label>
-              <input
-                type="text"
-                className="input"
-                value={organizer.accountHolderName}
-                onChange={(e) =>
-                  setOrganizer({ ...organizer, accountHolderName: e.target.value })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <button type="button" className="btn-primary">
-              Simpan Rekening Payout
-            </button>
-          </div>
-        </div>
-
-        {/* 3. SECTION: Manajemen Gate Staff */}
-        <div className="card p-6 sm:p-8 space-y-6">
-          <div>
-            <h2 className="type-subhead text-navy-900 text-lg">Manajemen Gate Staff</h2>
-            <p className="body-copy text-muted text-xs mt-0.5">
-              Kelola petugas lapangan yang memiliki akses untuk memindai QR code tiket saat acara berlangsung.
-            </p>
-          </div>
-
-          <form onSubmit={handleAddStaff} className="flex flex-col sm:flex-row gap-3 items-end">
-            <div className="w-full sm:flex-1">
-              <label className="label">Email Akun Staff</label>
-              <input
-                type="email"
-                className="input"
-                placeholder="petugas@example.com"
-                value={newStaff.email}
-                onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })}
-                required
-              />
-            </div>
-            <div className="w-full sm:w-64">
-              <label className="label">Penugasan Gate</label>
-              <input
-                type="text"
-                className="input"
-                placeholder="Contoh: Gate VIP / Pintu Masuk A"
-                value={newStaff.gate}
-                onChange={(e) => setNewStaff({ ...newStaff, gate: e.target.value })}
-                required
-              />
-            </div>
-            <button type="submit" className="btn-primary w-full sm:w-auto h-[42px]">
-              Tambah Staff
-            </button>
-          </form>
-
-          <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-canvas border-b border-line">
-                  <th className="th">Petugas</th>
-                  <th className="th">Penugasan Gate</th>
-                  <th className="th">Status</th>
-                  <th className="th text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {staffList.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="td text-center text-muted py-8">
-                      Belum ada gate staff yang terdaftar.
-                    </td>
-                  </tr>
-                ) : (
-                  staffList.map((staff) => (
-                    <tr key={staff.id} className="table-row">
-                      <td className="td">
-                        <div className="font-semibold text-navy-900">{staff.name}</div>
-                        <div className="text-xs text-muted">{staff.email}</div>
-                      </td>
-                      <td className="td">
-                        <span className="chip">{staff.gate}</span>
-                      </td>
-                      <td className="td">
-                        <span
-                          className={`inline-flex px-2.5 py-1 rounded-full text-xs font-semibold ${
-                            staff.active
-                              ? 'bg-success-soft text-success'
-                              : 'bg-danger-soft text-danger'
-                          }`}
-                        >
-                          {staff.active ? 'Aktif' : 'Nonaktif'}
-                        </span>
-                      </td>
-                      <td className="td text-right space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => toggleStaffActive(staff.id)}
-                          className="btn-outline btn-sm"
-                        >
-                          {staff.active ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeStaff(staff.id)}
-                          className="btn-danger btn-sm"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </main>
   );
 }

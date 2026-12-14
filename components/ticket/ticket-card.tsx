@@ -12,7 +12,13 @@ import type { Ticket } from "@/types/ticket";
 export const QR_CAUTION =
   "Tunjukkan QR ini ke gate staff saat check-in. QR hanya berlaku untuk satu kali scan.";
 
-export function TicketCard({ ticket }: { ticket: Ticket }) {
+export function TicketCard({
+  ticket,
+  href,
+}: {
+  ticket: Ticket;
+  href?: string;
+}) {
   return (
     <article className="card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 bg-navy-900 px-5 py-3 text-white">
@@ -50,7 +56,11 @@ export function TicketCard({ ticket }: { ticket: Ticket }) {
 
         <div className="flex flex-col items-center justify-center gap-2">
           <QrPlaceholder token={ticket.qrToken} className="w-32" />
-          <ButtonLink href={`/tickets/${ticket.id}`} size="sm" variant="outline">
+          <ButtonLink
+            href={href ?? `/tickets/${ticket.id}`}
+            size="sm"
+            variant="outline"
+          >
             <QrCode className="h-3.5 w-3.5" aria-hidden /> Buka QR
           </ButtonLink>
         </div>

@@ -7,6 +7,7 @@ import { siteConfig } from "@/config/site";
 const explore = [
   { href: "/events", label: "Semua Event" },
   { href: "/tickets", label: "Tiket Saya" },
+  { href: "/guest/access", label: "Tiket Saya (Tamu)" },
   { href: "/orders", label: "Riwayat Transaksi" },
 ];
 

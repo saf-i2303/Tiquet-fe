@@ -93,8 +93,8 @@ export default function AdminOrganizerDetailPage({
 
   if (isLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       </main>
@@ -102,8 +102,8 @@ export default function AdminOrganizerDetailPage({
   }
   if (errorMsg) {
     return (
-      <main>
-        <Alert tone="danger" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       </main>
@@ -117,7 +117,7 @@ export default function AdminOrganizerDetailPage({
   ).length;
 
   return (
-    <main>
+    <main className="section-stack">
       <DetailHeader
         backHref="/admin/organizers"
         backLabel="Kembali ke daftar organizer"
@@ -155,7 +155,7 @@ export default function AdminOrganizerDetailPage({
       )}
 
       {pendingDocuments > 0 && (
-        <Alert tone="warning" className="mb-4">
+        <Alert tone="warning" className="mb-5">
           Ada {pendingDocuments} dokumen yang belum ditinjau. Pastikan dokumen valid sebelum
           menyetujui.
         </Alert>

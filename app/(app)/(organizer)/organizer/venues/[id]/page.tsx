@@ -108,15 +108,15 @@ export default function OrganizerVenueDetailPage({
 
   if (isLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">Memuat venue...</Alert>
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">Memuat venue...</Alert>
       </main>
     );
   }
   if (!venue) {
     return (
-      <main>
-        <Alert tone="danger" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="danger" className="mb-5">
           {errorMsg || "Data venue tidak ditemukan."}
         </Alert>
       </main>
@@ -124,7 +124,7 @@ export default function OrganizerVenueDetailPage({
   }
 
   return (
-    <main>
+    <main className="section-stack">
       <BackLink href="/organizer/venues" label="Kembali ke daftar venue" />
 
       <PageHeader

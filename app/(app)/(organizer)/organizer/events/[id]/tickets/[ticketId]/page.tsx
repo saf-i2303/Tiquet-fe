@@ -121,15 +121,15 @@ export default function OrganizerTicketDetailPage({
 
   if (isLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">Memuat kategori tiket...</Alert>
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">Memuat kategori tiket...</Alert>
       </main>
     );
   }
   if (!ticket) {
     return (
-      <main>
-        <Alert tone="danger" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="danger" className="mb-5">
           {errorMsg || "Data kategori tiket tidak ditemukan."}
         </Alert>
       </main>
@@ -141,7 +141,7 @@ export default function OrganizerTicketDetailPage({
   const canDelete = sold === 0 && reserved === 0;
 
   return (
-    <main>
+    <main className="section-stack">
       <BackLink href={`/organizer/events/${id}/tickets`} label="Kembali ke kategori tiket" />
 
       <PageHeader

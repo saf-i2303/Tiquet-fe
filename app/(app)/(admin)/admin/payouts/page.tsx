@@ -138,14 +138,14 @@ export default function AdminPayoutsPage({
     .filter((slice) => slice.value > 0);
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -157,12 +157,12 @@ export default function AdminPayoutsPage({
       />
 
       {saved && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           Status pencairan berhasil diperbarui.
         </Alert>
       )}
       {notice && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           {notice}
         </Alert>
       )}
@@ -212,7 +212,7 @@ export default function AdminPayoutsPage({
       </Card>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={payoutStatusFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/payouts${filter.value ? `?status=${filter.value}` : ""}`,

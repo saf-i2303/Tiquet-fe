@@ -7,6 +7,7 @@ import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
 import { useAuth } from "@/components/providers/auth-provider";
+import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -38,6 +39,7 @@ export default function OrganizerReportsPage() {
     Awaited<ReturnType<typeof getOrganizerAnalyticsSales>>["series"]
   >([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (isLoading || !user) return;
@@ -63,6 +65,7 @@ export default function OrganizerReportsPage() {
         setEvents([]);
         setRevenueByEvent([]);
         setSales([]);
+        setLoadError(true);
       })
       .finally(() => {
         if (active) setIsDataLoading(false);
@@ -73,7 +76,22 @@ export default function OrganizerReportsPage() {
     };
   }, [isLoading, user]);
 
-  if (isLoading || !user || isDataLoading || !stats) return null;
+  if (isLoading || !user || isDataLoading) return null;
+
+  if (!stats || loadError) {
+    return (
+      <main className="section-stack">
+        <PageHeader
+          kicker="Analitik"
+          title="Laporan penjualan"
+          subtitle="Ringkasan performa penjualan tiket dari seluruh event kamu."
+        />
+        <Alert tone="danger">
+          Gagal memuat laporan penjualan. Periksa koneksi atau coba muat ulang halaman.
+        </Alert>
+      </main>
+    );
+  }
 
   const salesPoints = sales.map((point) => ({
     label: formatDateMonth(point.date),
@@ -120,7 +138,7 @@ export default function OrganizerReportsPage() {
     }));
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Analitik"
         title="Laporan penjualan"

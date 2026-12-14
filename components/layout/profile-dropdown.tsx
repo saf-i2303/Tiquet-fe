@@ -13,11 +13,11 @@ import type { Role, SessionUser } from "@/types/user";
 const destinations: Record<Role, { profile: string; settings: string }> = {
   customer: {
     profile: accountProfileRoutes.customer,
-    settings: "/settings",
+    settings: routes.profile,
   },
   organizer: {
     profile: accountProfileRoutes.organizer,
-    settings: routes.organizer.profile,
+    settings: routes.organizer.settings,
   },
   super_admin: {
     profile: accountProfileRoutes.super_admin,
@@ -101,15 +101,17 @@ export function ProfileMenu({ user }: { user: SessionUser }) {
           >
             <UserCog className="h-4 w-4 text-muted" aria-hidden="true" /> Profil
           </Link>
-          <Link
-            role="menuitem"
-            href={target.settings}
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-2 px-3 py-2 text-sm text-navy-800 transition hover:bg-canvas"
-          >
-            <Settings className="h-4 w-4 text-muted" aria-hidden="true" />{" "}
-            Pengaturan
-          </Link>
+          {target.settings !== target.profile && (
+            <Link
+              role="menuitem"
+              href={target.settings}
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-navy-800 transition hover:bg-canvas"
+            >
+              <Settings className="h-4 w-4 text-muted" aria-hidden="true" />{" "}
+              Pengaturan
+            </Link>
+          )}
           <LogoutForm onComplete={() => setOpen(false)}>
             <button
               type="submit"
