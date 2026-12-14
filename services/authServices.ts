@@ -13,6 +13,8 @@ import type {
   AuthEnvelope,
   AuthUser,
   LoginPayload,
+  RegisterOtpData,
+  RegisterOtpEnvelope,
   RegisterPayload,
   UserEnvelope,
 } from "@/types/auth";
@@ -22,6 +24,40 @@ export async function registerRequest(
   payload: RegisterPayload,
 ): Promise<AuthUser> {
   const response = await api.post<UserEnvelope>("/auth/register", payload);
+  return unwrap(response);
+}
+
+export async function requestRegisterOtpRequest(
+  payload: RegisterPayload,
+): Promise<RegisterOtpData> {
+  const response = await api.post<RegisterOtpEnvelope>(
+    "/auth/register/request-otp",
+    payload,
+    { skipAuth: true },
+  );
+  return unwrap(response);
+}
+
+export async function resendRegisterOtpRequest(
+  email: string,
+): Promise<RegisterOtpData> {
+  const response = await api.post<RegisterOtpEnvelope>(
+    "/auth/register/resend-otp",
+    { email },
+    { skipAuth: true },
+  );
+  return unwrap(response);
+}
+
+export async function verifyRegisterOtpRequest(payload: {
+  email: string;
+  otp: string;
+}): Promise<AuthData> {
+  const response = await api.post<AuthEnvelope>(
+    "/auth/register/verify-otp",
+    payload,
+    { skipAuth: true },
+  );
   return unwrap(response);
 }
 
