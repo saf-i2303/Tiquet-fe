@@ -9,9 +9,18 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/input";
 import { getApiErrorMessage } from "@/lib/api";
 import { formatRupiah } from "@/lib/utils";
-import { requestOrganizerPayout } from "@/services/organizerServices";
+import {
+  requestOrganizerPayout,
+  type OrganizerPayoutRecord,
+} from "@/services/organizerServices";
 
-export function PayoutRequestForm({ available }: { available: number }) {
+export function PayoutRequestForm({
+  available,
+  onCreated,
+}: {
+  available: number;
+  onCreated?: (payout: OrganizerPayoutRecord) => void;
+}) {
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -37,13 +46,14 @@ export function PayoutRequestForm({ available }: { available: number }) {
     setErrorMsg("");
     setSubmitting(true);
     try {
-      await requestOrganizerPayout({
+      const created = await requestOrganizerPayout({
         amount,
         bankName,
         bankAccountNumber,
         accountName,
       });
       form.reset();
+      onCreated?.(created);
       router.push("/organizer/payouts?requested=1");
       router.refresh();
     } catch (error) {
