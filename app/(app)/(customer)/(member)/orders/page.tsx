@@ -71,14 +71,14 @@ export default function OrdersPage({
   const spent = paid.reduce((total, order) => total + order.total, 0);
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -111,7 +111,7 @@ export default function OrdersPage({
       </div>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         showSearch={false}
         chips={filters.map((filter) => ({
           label: filter.label,

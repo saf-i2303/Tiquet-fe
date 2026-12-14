@@ -1,4 +1,4 @@
-import { api, unwrap, type QueryParams } from "@/lib/api";
+import { ApiError, api, unwrap, type QueryParams } from "@/lib/api";
 import { resolvePrimaryRole } from "@/lib/roles";
 import { defaultPlatformSettings } from "@/types/admin";
 import type { AuditLog, PlatformSettings } from "@/types/admin";
@@ -79,6 +79,31 @@ interface ApiPayout {
   created_at: string;
 }
 
+/** `order.Transaction` dari GET /admin/orders (OrderResponse + data pembeli). */
+interface ApiAdminOrder {
+  id: string;
+  event_id: string;
+  event_title: string;
+  status: string;
+  items?: Array<{
+    ticket_type_id: string;
+    ticket_name: string;
+    unit_price: number;
+    quantity: number;
+    subtotal: number;
+  }>;
+  subtotal: number;
+  platform_fee: number;
+  total: number;
+  created_at: string;
+  expires_at: string;
+  paid_at?: string | null;
+  user_id?: string | null;
+  customer_name?: string;
+  customer_email?: string;
+}
+
+/** `platform.AuditLog` dari GET /admin/activity. */
 interface ApiAuditLog {
   id: string;
   actor_id?: string | null;
@@ -172,6 +197,7 @@ function toPayoutStatus(status: string): AdminPayoutRecord["status"] {
   return "pending";
 }
 
+/** Filter UI diterjemahkan kembali ke status backend. */
 function toWirePayoutStatus(status?: string): string | undefined {
   if (status === "pending") return "requested";
   if (status === "processing") return "approved";
@@ -179,7 +205,7 @@ function toWirePayoutStatus(status?: string): string | undefined {
   return undefined;
 }
 
-function toPayout(item: ApiPayout): AdminPayoutRecord {
+function toPayout(item: ApiPayout, organizerName = ""): AdminPayoutRecord {
   return {
     id: item.id,
     organizerId: item.organizer_id,
@@ -188,7 +214,7 @@ function toPayout(item: ApiPayout): AdminPayoutRecord {
     fee: 0,
     net: item.amount,
     status: toPayoutStatus(item.status),
-    organizerName: "",
+    organizerName,
     requestedAt: item.requested_at,
     paidAt: item.paid_at ?? undefined,
     bankName: item.bank_name,
@@ -198,24 +224,74 @@ function toPayout(item: ApiPayout): AdminPayoutRecord {
   };
 }
 
-function toAuditLog(
-  item: ApiAuditLog,
-  roleByEmail?: Map<string, Role>,
-): AuditLog {
-  const role = item.actor_email
-    ? roleByEmail?.get(item.actor_email.toLowerCase())
-    : undefined;
+function toAdminOrder(item: ApiAdminOrder): Order {
+  const status: Order["status"] =
+    item.status === "paid" ||
+    item.status === "expired" ||
+    item.status === "cancelled"
+      ? item.status
+      : "pending";
+
   return {
     id: item.id,
-    actor: item.actor_email ?? "System",
-    actorRole:
-      role === "super_admin"
-        ? "Super Admin"
-        : role === "organizer"
-          ? "Organizer"
-          : "",
-    action: item.action,
-    target: [item.entity_type, item.entity_id].filter(Boolean).join(" ") || "-",
+    eventId: item.event_id,
+    eventTitle: item.event_title,
+    eventDate: "",
+    venue: "",
+    customerId: item.user_id ?? "",
+    customerName: item.customer_name ?? "",
+    customerEmail: item.customer_email ?? "",
+    customerPhone: "",
+    status,
+    items: (item.items ?? []).map((line) => ({
+      ticketTypeId: line.ticket_type_id,
+      ticketTypeName: line.ticket_name,
+      price: line.unit_price,
+      qty: line.quantity,
+      subtotal: line.subtotal,
+    })),
+    subtotal: item.subtotal,
+    serviceFee: item.platform_fee,
+    total: item.total,
+    createdAt: item.created_at,
+    expiresAt: item.expires_at,
+    paidAt: item.paid_at ?? undefined,
+  };
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "user.status_updated": "Status pengguna diperbarui",
+  "user.role_added": "Role pengguna ditambahkan",
+  "user.role_removed": "Role pengguna dihapus",
+  "payout.approved": "Pencairan disetujui",
+  "payout.rejected": "Pencairan ditolak",
+  "payout.marked_paid": "Pencairan ditandai dibayar",
+  "refund.approved": "Refund disetujui",
+  "refund.rejected": "Refund ditolak",
+  "refund.processed": "Refund diproses",
+};
+
+const AUDIT_ENTITY_LABELS: Record<string, string> = {
+  user: "Pengguna",
+  payout: "Pencairan",
+  refund: "Refund",
+  organizer: "Organizer",
+  event: "Event",
+};
+
+function toAuditLog(item: ApiAuditLog): AuditLog {
+  const entity = item.entity_type
+    ? (AUDIT_ENTITY_LABELS[item.entity_type] ?? item.entity_type)
+    : "";
+  const shortId = item.entity_id ? item.entity_id.slice(0, 8) : "";
+  const target = [entity, shortId].filter(Boolean).join(" · ") || "-";
+
+  return {
+    id: item.id,
+    actor: item.actor_email || "Sistem",
+    actorRole: item.actor_email ? "Super Admin" : "System",
+    action: AUDIT_ACTION_LABELS[item.action] ?? item.action,
+    target,
     at: item.created_at,
   };
 }
@@ -325,14 +401,19 @@ export interface GetUsersParams {
   limit?: number;
 }
 
+/** GET /api/v1/admin/users — daftar pengguna dengan filter role/status/pencarian. */
 export async function getUsers(params: GetUsersParams = {}): Promise<User[]> {
-  const response = await api.get<ApiResponse<Paginated<ApiUser>>>(
-    "/admin/users",
-    params as QueryParams,
-  );
+  const response = await api.get<ApiResponse<Paginated<ApiUser>>>("/admin/users", {
+    q: params.q,
+    role: params.role,
+    status: params.status,
+    page: params.page ?? 1,
+    limit: params.limit ?? 100,
+  });
   return (unwrap(response)?.items ?? []).map(toUser);
 }
 
+/** GET /api/v1/admin/users/:id */
 export async function getUserById(id: string): Promise<User | undefined> {
   try {
     const response = await api.get<ApiResponse<ApiUser>>(
@@ -340,8 +421,9 @@ export async function getUserById(id: string): Promise<User | undefined> {
     );
     const data = unwrap(response);
     return data ? toUser(data) : undefined;
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined;
+    throw error;
   }
 }
 
@@ -421,9 +503,13 @@ export async function getAllEvents(): Promise<EventWithStats[]> {
   );
 }
 
-/** Backend tidak memiliki endpoint admin/orders; order admin belum tersedia. */
+/** GET /api/v1/admin/orders — daftar transaksi seluruh platform. */
 export async function getAllOrders(): Promise<Order[]> {
-  return [];
+  const response = await api.get<ApiResponse<Paginated<ApiAdminOrder>>>(
+    "/admin/orders",
+    { limit: 100 },
+  );
+  return (unwrap(response)?.items ?? []).map(toAdminOrder);
 }
 
 export interface GetAdminPayoutsParams {
@@ -433,23 +519,25 @@ export interface GetAdminPayoutsParams {
   limit?: number;
 }
 
+/** GET /api/v1/admin/payouts — daftar pengajuan pencairan seluruh organizer. */
 export async function getPayoutsList(
   params: GetAdminPayoutsParams = {},
 ): Promise<AdminPayoutRecord[]> {
-  const [response, organizers] = await Promise.all([
-    api.get<ApiResponse<Paginated<ApiPayout>>>(
-      "/admin/payouts",
-      { ...params, status: toWirePayoutStatus(params.status) } as QueryParams,
-    ),
-    listAdminOrganizers({ limit: 100 }).catch(() => null),
-  ]);
+  const response = await api.get<ApiResponse<Paginated<ApiPayout>>>("/admin/payouts", {
+    status: toWirePayoutStatus(params.status),
+    q: params.q,
+    page: params.page ?? 1,
+    limit: params.limit ?? 100,
+  });
+  const items = unwrap(response)?.items ?? [];
+  if (items.length === 0) return [];
+
+  const organizers = await listAdminOrganizers({ limit: 100 }).catch(() => null);
   const names = new Map(
-    (organizers?.items ?? []).map((item) => [item.id, item.name] as const),
+    (organizers?.items ?? []).map((organizer) => [organizer.id, organizer.name] as const),
   );
-  return (unwrap(response)?.items ?? []).map((item) => ({
-    ...toPayout(item),
-    organizerName: names.get(item.organizer_id) ?? "",
-  }));
+
+  return items.map((item) => toPayout(item, names.get(item.organizer_id) ?? ""));
 }
 
 export async function getPayoutById(id: string): Promise<AdminPayoutRecord | undefined> {
@@ -490,56 +578,37 @@ export async function markPayoutAsPaid(
   return toPayout(unwrap(response)!);
 }
 
+/** GET /api/v1/admin/activity — jejak audit tindakan admin. */
 export async function getAuditLogs(
   filter: AdminActivityFilter = {},
 ): Promise<AuditLog[]> {
-  const query: QueryParams = {
+  const response = await api.get<ApiResponse<Paginated<ApiAuditLog>>>("/admin/activity", {
     q: filter.q,
     action: filter.action,
     actor_id: filter.actorId,
     from: filter.from,
     to: filter.to,
-    page: filter.page,
-    limit: filter.limit,
-  };
-  const [response, users] = await Promise.all([
-    api.get<ApiResponse<Paginated<ApiAuditLog>>>("/admin/activity", query),
-    getUsers({ limit: 100 }).catch(() => [] as User[]),
-  ]);
-  const roleByEmail = new Map(
-    users.map((user) => [user.email.toLowerCase(), user.role] as const),
-  );
-  return (unwrap(response)?.items ?? []).map((item) =>
-    toAuditLog(item, roleByEmail),
-  );
+    page: filter.page ?? 1,
+    limit: filter.limit ?? 100,
+  });
+  return (unwrap(response)?.items ?? []).map(toAuditLog);
 }
 
-/** Pertumbuhan pengguna kumulatif per bulan dari kolom created_at. */
+/** GET /admin/analytics/user-growth — pertumbuhan pengguna kumulatif per bulan. */
 export async function getUserGrowth(): Promise<{ label: string; value: number }[]> {
-  const users = await getUsers({ limit: 100 });
-  const perMonth = new Map<string, number>();
+  const response = await api.get<
+    ApiResponse<{ series: Array<{ date: string; users: number; total: number }> }>
+  >("/admin/analytics/user-growth", { group_by: "month" });
+  const series = unwrap(response)?.series ?? [];
 
-  for (const user of users) {
-    if (!user.joinedAt) continue;
-    const date = new Date(user.joinedAt);
-    if (Number.isNaN(date.getTime())) continue;
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    perMonth.set(key, (perMonth.get(key) ?? 0) + 1);
-  }
-
-  let running = 0;
-  return [...perMonth.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([key, count]) => {
-      running += count;
-      const [year, month] = key.split("-").map(Number);
-      return {
-        label: new Intl.DateTimeFormat("id-ID", { month: "short" }).format(
-          new Date(year, month - 1, 1),
-        ),
-        value: running,
-      };
-    });
+  return series
+    .filter((point) => !Number.isNaN(new Date(point.date).getTime()))
+    .map((point) => ({
+      label: new Intl.DateTimeFormat("id-ID", { month: "short" }).format(
+        new Date(point.date),
+      ),
+      value: point.total,
+    }));
 }
 
 /* -------------------------- Admin analytics -------------------------- */
@@ -564,18 +633,23 @@ export async function getAdminAnalyticsSales(
   return unwrap(response)!;
 }
 
-/**
- * Preferensi platform belum punya endpoint backend. Nilai awal zero-value
- * dipakai supaya form tetap terender tanpa data dummy.
- */
+/** GET /api/v1/admin/settings — preferensi platform tersimpan di database. */
 export async function getPlatformSettings(): Promise<PlatformSettings> {
-  return { ...defaultPlatformSettings };
+  const response = await api.get<ApiResponse<Partial<PlatformSettings>>>(
+    "/admin/settings",
+  );
+  return { ...defaultPlatformSettings, ...unwrap(response) };
 }
 
+/** PUT /api/v1/admin/settings — simpan preferensi platform. */
 export async function savePlatformSettings(
   settings: PlatformSettings,
 ): Promise<PlatformSettings> {
-  return settings;
+  const response = await api.put<ApiResponse<Partial<PlatformSettings>>>(
+    "/admin/settings",
+    settings,
+  );
+  return { ...settings, ...unwrap(response) };
 }
 
 /* ---------------------- Endpoint backend: Admin (9) ---------------------- */

@@ -1,3 +1,4 @@
+// STATIC MARKETING CONTENT — bukan data API
 import { ArrowRight, Plus, Star, CheckCircle2, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";

@@ -68,14 +68,14 @@ export default function AdminRefundsPage({
   ].filter((slice) => slice.value > 0);
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -87,7 +87,7 @@ export default function AdminRefundsPage({
       />
 
       {saved && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           Status refund berhasil diperbarui.
         </Alert>
       )}
@@ -136,7 +136,7 @@ export default function AdminRefundsPage({
       </Card>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={refundStatusFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/refunds${filter.value ? `?status=${filter.value}` : ""}`,
@@ -173,7 +173,7 @@ export default function AdminRefundsPage({
                     <td className="td font-mono text-xs">{refund.orderId}</td>
                     <td className="td">
                       <div className="text-sm font-semibold text-navy-900">
-                        {refund.customerName}
+                        {refund.customerName || refund.customerId}
                       </div>
                       <div className="text-xs text-muted">
                         {refund.organizerName ?? "Organizer tidak tercantum"}

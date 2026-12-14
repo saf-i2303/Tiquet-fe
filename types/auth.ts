@@ -34,6 +34,12 @@ export interface AuthData {
 export type AuthEnvelope = ApiResponse<AuthData>;
 export type UserEnvelope = ApiResponse<AuthUser>;
 
+/** Hasil POST /auth/verify-reset-otp: token sekali pakai untuk reset sandi. */
+export interface ResetTokenData {
+  reset_token: string;
+  expires_in: number;
+}
+
 export interface AuthFormState {
   error?: string;
   fieldErrors?: Record<string, string>;

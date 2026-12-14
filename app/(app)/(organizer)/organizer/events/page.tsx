@@ -78,7 +78,7 @@ export default function OrganizerEventsPage({
   const pending = events.filter((event) => event.status === "pending").length;
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Manajemen event"
         title="Event saya"

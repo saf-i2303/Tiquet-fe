@@ -120,7 +120,7 @@ export default function OrganizerTeamPage({
   const invitedCount = members.filter((member) => member.status === "invited").length;
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Kolaborasi"
         title="Tim & petugas"

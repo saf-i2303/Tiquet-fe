@@ -30,7 +30,7 @@ export interface Event {
   organizerName: string;
   status: EventStatus;
   featured?: boolean;
-  /** Local path under /public. Falls back to a category gradient when absent. */
+  /** URL banner event dari backend. Falls back to a category gradient when absent. */
   imageUrl?: string;
   /** Short promo line shown on covers and the featured banner. */
   promoLabel?: string;

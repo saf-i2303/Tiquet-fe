@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/layout/brand-logo";
 import { ProfileMenu } from "@/components/layout/profile-dropdown";
+import { NotificationMenu } from "@/components/layout/notification-menu";
 import { ButtonLink } from "@/components/ui/button-link";
 import { customerNav } from "@/config/navigation";
 import { cn } from "@/lib/utils";
@@ -115,7 +116,10 @@ export function SiteHeader({
 
         <div className="hidden items-center gap-2 md:flex">
           {loading ? null : !isLanding && user ? (
-            <ProfileMenu user={user} />
+            <>
+              <NotificationMenu />
+              <ProfileMenu user={user} />
+            </>
           ) : (
             <>
               <ButtonLink
@@ -163,7 +167,10 @@ export function SiteHeader({
             ))}
             <div className="mt-2 flex gap-2 border-t border-line pt-3">
               {loading ? null : !isLanding && user ? (
-                <ProfileMenu user={user} />
+                <>
+                  <NotificationMenu />
+                  <ProfileMenu user={user} />
+                </>
               ) : (
                 <>
                   <ButtonLink

@@ -75,8 +75,8 @@ export default function OrganizerProfilePage({
 
   if (isLoading || !user || isDataLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">Memuat profil organizer...</Alert>
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">Memuat profil organizer...</Alert>
       </main>
     );
   }
@@ -165,7 +165,7 @@ export default function OrganizerProfilePage({
 
   if (needsSetup) {
     return (
-      <main>
+      <main className="section-stack">
         <PageHeader
           kicker="Pengaturan"
           title="Buat profil organizer"
@@ -212,7 +212,7 @@ export default function OrganizerProfilePage({
   }
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Pengaturan"
         title="Profil organizer"

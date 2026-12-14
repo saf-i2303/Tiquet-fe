@@ -404,8 +404,10 @@ async function request<T>(
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    // Refresh gagal / request tetap 401 -> logout terpusat (hanya dipanggil sekali).
-    if (response.status === 401) handleUnauthorized();
+    // Refresh gagal / request tetap 401 -> logout terpusat (hanya untuk request
+    // ber-auth akun). Request skipAuth (login, tamu) tidak boleh menghapus sesi
+    // anggota atau mengalihkan ke /login.
+    if (response.status === 401 && !skipAuth) handleUnauthorized();
     const raw = data as ApiErrorPayload | null;
     const payloadError: ApiErrorPayload | undefined = raw
       ? {
@@ -422,6 +424,61 @@ async function request<T>(
   }
 
   return data as T;
+}
+
+/** GET berkas biner (unduhan) dengan penanganan 401/error envelope yang sama. */
+async function requestBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<Blob> {
+  const { headers, next, skipAuth, cache, ...rest } = options;
+  const url = buildUrl(path);
+
+  const send = async (): Promise<Response> => {
+    const requestHeaders = await buildHeaders(undefined, headers, skipAuth);
+    try {
+      return await fetch(url, {
+        ...rest,
+        method: "GET",
+        headers: requestHeaders,
+        ...(next ? { next } : { cache: cache ?? "no-store" }),
+        credentials: "omit",
+      });
+    } catch (error) {
+      if (isNextControlError(error)) throw error;
+      throw toNetworkError(error, url);
+    }
+  };
+
+  let response = await send();
+
+  if (
+    response.status === 401 &&
+    !skipAuth &&
+    typeof window !== "undefined" &&
+    (await refreshSession())
+  ) {
+    response = await send();
+  }
+
+  if (!response.ok) {
+    if (response.status === 401 && !skipAuth) handleUnauthorized();
+    const data = (await response.json().catch(() => null)) as ApiErrorPayload | null;
+    const payloadError: ApiErrorPayload | undefined = data
+      ? {
+          ...data,
+          code: data.code ?? data.error?.code,
+          details: data.details ?? data.error?.details,
+        }
+      : undefined;
+    throw new ApiError(
+      payloadError?.message ?? `Request gagal (${response.status}).`,
+      response.status,
+      payloadError,
+    );
+  }
+
+  return response.blob();
 }
 
 /**
@@ -485,6 +542,15 @@ export const api = {
     return request<T>("PUT", path, body, options);
   },
 
+  /** PATCH dengan body opsional (dipakai endpoint status/notifikasi). */
+  patch<T>(
+    path: string,
+    body?: unknown,
+    options: ApiRequestOptions = {},
+  ): Promise<T> {
+    return request<T>("PATCH", path, body, options);
+  },
+
   /** DELETE tanpa body (query param bisa dikirim lewat path/options). */
   delete<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     return request<T>("DELETE", path, undefined, options);
@@ -497,5 +563,10 @@ export const api = {
     options: ApiRequestOptions = {},
   ): Promise<T> {
     return request<T>("POST", path, formData, options);
+  },
+
+  /** GET berkas biner (unduhan) seperti PDF/gambar. */
+  download(path: string, options: ApiRequestOptions = {}): Promise<Blob> {
+    return requestBlob(path, options);
   },
 };

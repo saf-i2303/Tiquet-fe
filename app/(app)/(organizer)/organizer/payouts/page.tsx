@@ -6,6 +6,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { PayoutRequestForm } from "@/components/organizer/payout-request-form";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -39,7 +40,10 @@ export default function OrganizerPayoutsPage({
     let active = true;
     const organizerId = requireOrganizerId(user);
 
-    Promise.all([getOrganizer(organizerId), getOrganizerPayouts(organizerId)])
+    Promise.all([
+      getOrganizer(organizerId),
+      getOrganizerPayouts(organizerId).catch(() => [] as OrganizerPayoutRecord[]),
+    ])
       .then(([profile, payoutList]) => {
         if (!active) return;
         setOrganizer(profile);
@@ -62,7 +66,21 @@ export default function OrganizerPayoutsPage({
   if (isLoading || !user || isDataLoading) return null;
 
   if (!organizer) {
-    return <Alert tone="danger">Data organizer tidak ditemukan.</Alert>;
+    return (
+      <main className="section-stack">
+        <PageHeader
+          kicker="Keuangan"
+          title="Pencairan dana"
+          subtitle="Ajukan pencairan pendapatan event dan pantau status transfernya."
+        />
+        <Alert tone="danger" className="mb-5">
+          Data organizer belum tersedia. Lengkapi profil organizer terlebih dahulu.
+        </Alert>
+        <ButtonLink href="/organizer/profile" size="sm">
+          Buka profil organizer
+        </ButtonLink>
+      </main>
+    );
   }
 
   const settled = payouts
@@ -79,7 +97,7 @@ export default function OrganizerPayoutsPage({
   const sorted = [...payouts].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Keuangan"
         title="Pencairan dana"

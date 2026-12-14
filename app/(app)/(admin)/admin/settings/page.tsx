@@ -1,10 +1,11 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BadgePercent,
   CalendarClock,
   Headphones,
+  Loader2,
   Mail,
   Save,
   ShieldCheck,
@@ -16,18 +17,27 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Checkbox, Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SummaryRow } from "@/components/ui/summary-row";
-import { getPlatformSettings } from "@/services/adminServices";
+import { getApiErrorMessage } from "@/lib/api";
+import {
+  getPlatformSettings,
+  savePlatformSettings,
+} from "@/services/adminServices";
 import type { PlatformSettings } from "@/types/admin";
 
-export default function AdminSettingsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ saved?: string; unsupported?: string }>;
-}) {
-  const { saved, unsupported } = use(searchParams);
+const payoutScheduleOptions = [
+  "Harian (setiap hari kerja)",
+  "Mingguan (setiap Selasa)",
+  "Dua mingguan",
+  "Bulanan (tanggal 1)",
+];
+
+export default function AdminSettingsPage() {
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [savedMsg, setSavedMsg] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -37,9 +47,11 @@ export default function AdminSettingsPage({
         setSettings(data);
         setErrorMsg("");
       })
-      .catch(() => {
+      .catch((error) => {
         if (!active) return;
-        setErrorMsg("Gagal memuat data admin");
+        setErrorMsg(
+          getApiErrorMessage(error, "Gagal memuat pengaturan platform."),
+        );
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -49,8 +61,39 @@ export default function AdminSettingsPage({
     };
   }, []);
 
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!settings || isSaving) return;
+
+    const formData = new FormData(event.currentTarget);
+    const payload: PlatformSettings = {
+      serviceFee: Number(formData.get("serviceFee") ?? 0),
+      maxTicketsPerOrder: Number(formData.get("maxTicketsPerOrder") ?? 1),
+      autoApproveOrganizer: formData.get("autoApproveOrganizer") === "on",
+      eventModeration: formData.get("eventModeration") === "on",
+      payoutSchedule: String(formData.get("payoutSchedule") ?? ""),
+      supportEmail: String(formData.get("supportEmail") ?? ""),
+      supportPhone: String(formData.get("supportPhone") ?? ""),
+    };
+
+    setIsSaving(true);
+    setSaveError("");
+    setSavedMsg("");
+    try {
+      const updated = await savePlatformSettings(payload);
+      setSettings(updated);
+      setSavedMsg("Pengaturan platform berhasil disimpan dan langsung berlaku.");
+    } catch (error) {
+      setSaveError(
+        getApiErrorMessage(error, "Gagal menyimpan pengaturan platform."),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Pengaturan platform"
         title="Kebijakan & pengaturan"
@@ -58,32 +101,30 @@ export default function AdminSettingsPage({
       />
 
       {isLoading && (
-        <Alert tone="info" className="mb-4">
-          Memuat data...
+        <Alert tone="info" className="mb-5">
+          Memuat pengaturan platform...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
-      {unsupported && (
-        <Alert tone="warning" className="mb-4">
-          Backend belum menyediakan endpoint untuk menyimpan pengaturan platform.
+      {saveError && (
+        <Alert tone="danger" className="mb-5">
+          {saveError}
         </Alert>
       )}
-      {saved && (
-        <Alert tone="success" className="mb-4">
-          Pengaturan platform berhasil disimpan dan langsung berlaku.
+      {savedMsg && (
+        <Alert tone="success" className="mb-5">
+          {savedMsg}
         </Alert>
       )}
 
       {!isLoading && !errorMsg && settings && (
         <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            alert("Fitur belum tersedia");
-          }}
+          onSubmit={handleSubmit}
+          aria-busy={isSaving}
           className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
         >
           <div className="section-stack">
@@ -150,12 +191,8 @@ export default function AdminSettingsPage({
                     name="payoutSchedule"
                     defaultValue={settings.payoutSchedule}
                   >
-                    {[
-                      "Harian (setiap hari kerja)",
-                      "Mingguan (setiap Selasa)",
-                      "Dua mingguan",
-                      "Bulanan (tanggal 1)",
-                    ].map((option) => (
+                    <option value="">Belum diatur</option>
+                    {payoutScheduleOptions.map((option) => (
                       <option key={option} value={option}>
                         {option}
                       </option>
@@ -234,8 +271,13 @@ export default function AdminSettingsPage({
             </Card>
 
             <div className="flex justify-end">
-              <Button type="submit">
-                <Save className="h-4 w-4" /> Simpan pengaturan
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                {isSaving ? "Menyimpan..." : "Simpan pengaturan"}
               </Button>
             </div>
           </div>
@@ -254,7 +296,9 @@ export default function AdminSettingsPage({
                   Rp{settings.serviceFee.toLocaleString("id-ID")}
                 </SummaryRow>
                 <SummaryRow label="Maks. tiket/order">{settings.maxTicketsPerOrder}</SummaryRow>
-                <SummaryRow label="Pencairan">{settings.payoutSchedule}</SummaryRow>
+                <SummaryRow label="Pencairan">
+                  {settings.payoutSchedule || "Belum diatur"}
+                </SummaryRow>
               </div>
             </Card>
 
@@ -268,9 +312,13 @@ export default function AdminSettingsPage({
               />
               <div className="mt-3 space-y-2">
                 <SummaryRow label="Email">
-                  <span className="block max-w-[11rem] truncate">{settings.supportEmail}</span>
+                  <span className="block max-w-[11rem] truncate">
+                    {settings.supportEmail || "Belum diatur"}
+                  </span>
                 </SummaryRow>
-                <SummaryRow label="Telepon">{settings.supportPhone}</SummaryRow>
+                <SummaryRow label="Telepon">
+                  {settings.supportPhone || "Belum diatur"}
+                </SummaryRow>
               </div>
             </Card>
 

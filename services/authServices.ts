@@ -8,12 +8,14 @@ import {
   unwrap,
 } from "@/lib/api";
 import { getPrimaryRole } from "@/lib/roles";
+import type { ApiResponse } from "@/types/api";
 import type {
   AuthData,
   AuthEnvelope,
   AuthUser,
   LoginPayload,
   RegisterPayload,
+  ResetTokenData,
   UserEnvelope,
 } from "@/types/auth";
 import type { Role, SessionUser } from "@/types/user";
@@ -59,6 +61,44 @@ export async function logoutRequest(refreshToken: string): Promise<void> {
 export async function getCurrentUser(): Promise<AuthUser> {
   const response = await api.get<UserEnvelope>("/auth/me");
   return unwrap(response);
+}
+
+/**
+ * POST /auth/forgot-password
+ * Backend selalu membalas 202 untuk email valid agar keberadaan akun tidak
+ * bocor; pemanggil tidak boleh menganggap email pasti terdaftar.
+ */
+export async function requestPasswordReset(email: string): Promise<void> {
+  await api.post(
+    "/auth/forgot-password",
+    { email: email.trim().toLowerCase() },
+    { skipAuth: true },
+  );
+}
+
+/** POST /auth/verify-reset-otp — menukar OTP 6 digit dengan token reset. */
+export async function verifyResetOtp(
+  email: string,
+  otp: string,
+): Promise<ResetTokenData> {
+  const response = await api.post<ApiResponse<ResetTokenData>>(
+    "/auth/verify-reset-otp",
+    { email: email.trim().toLowerCase(), otp: otp.trim() },
+    { skipAuth: true },
+  );
+  return unwrap(response);
+}
+
+/** POST /auth/reset-password — memakai token sekali pakai dari verifikasi OTP. */
+export async function resetPassword(
+  resetToken: string,
+  newPassword: string,
+): Promise<void> {
+  await api.post(
+    "/auth/reset-password",
+    { reset_token: resetToken, new_password: newPassword },
+    { skipAuth: true },
+  );
 }
 
 export function persistAuthData(data: AuthData): void {

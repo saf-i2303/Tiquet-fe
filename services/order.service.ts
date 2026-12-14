@@ -28,7 +28,7 @@ export interface OrderListResult {
   pagination: PaginationMeta;
 }
 
-interface EventMeta {
+export interface EventMeta {
   eventDate: string;
   venue: string;
 }
@@ -73,7 +73,7 @@ function currentSession(): SessionUser | null {
   return getUserFromStorage();
 }
 
-function mapApiOrder(
+export function mapApiOrder(
   source: ApiOrder,
   session: SessionUser | null,
   eventMeta: EventMeta = { eventDate: "", venue: "" },
@@ -105,7 +105,7 @@ function mapApiOrder(
   };
 }
 
-async function fetchEventMeta(eventId: string): Promise<EventMeta> {
+export async function fetchEventMeta(eventId: string): Promise<EventMeta> {
   try {
     const event = await getPublicEvent(eventId);
     return { eventDate: event.start_at, venue: event.venue?.name ?? "" };
@@ -132,7 +132,7 @@ async function fetchOrders(
   };
 }
 
-export async function createOrder(input: CreateOrderInput): Promise<Order | null> {
+export async function createOrder(input: CreateOrderInput): Promise<Order> {
   const scope = idempotencyScope(input);
   const idempotencyKey =
     idempotencyKeys.get(scope) ?? createIdempotencyKey();

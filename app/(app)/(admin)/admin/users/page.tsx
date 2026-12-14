@@ -96,14 +96,14 @@ export default function AdminUsersPage({
     .filter((slice) => slice.value > 0);
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -115,7 +115,7 @@ export default function AdminUsersPage({
       />
 
       {saved && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           Status pengguna berhasil diperbarui.
         </Alert>
       )}
@@ -184,7 +184,7 @@ export default function AdminUsersPage({
       </div>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={roleFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/users${filter.value ? `?role=${filter.value}` : ""}`,

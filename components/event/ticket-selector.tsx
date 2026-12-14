@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ShieldCheck, Ticket } from "lucide-react";
@@ -8,11 +9,15 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Field, Input } from "@/components/ui/input";
 import { Price } from "@/components/ui/price";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { getApiErrorMessage, getUserFromStorage } from "@/lib/api";
+import { createGuestOrder } from "@/services/guest.service";
 import { createOrder } from "@/services/order.service";
 import type { TicketType } from "@/types/event";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function TicketSelector({
   eventId,
@@ -27,7 +32,10 @@ export function TicketSelector({
 }) {
   const router = useRouter();
   const { user } = useAuth();
+  const session = user ?? getUserFromStorage();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const selected = useMemo(
     () => ticketTypes.filter((ticket) => (quantities[ticket.id] ?? 0) > 0),
@@ -41,38 +49,60 @@ export function TicketSelector({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSubmitting) return;
 
+    setErrorMsg("");
     const formData = new FormData(event.currentTarget);
-    const session = user ?? getUserFromStorage();
-    if (!session) {
-      alert("Silakan masuk terlebih dahulu");
-      return;
-    }
-
+    const currentSession = user ?? getUserFromStorage();
     const items = selected.map((ticket) => ({
       ticketTypeId: ticket.id,
       qty: quantities[ticket.id] ?? 0,
     }));
     if (items.length === 0) {
-      alert("Pilih minimal satu tiket sebelum lanjut.");
+      setErrorMsg("Pilih minimal satu tiket sebelum lanjut.");
       return;
     }
 
+    if (!currentSession) {
+      const name = String(formData.get("name") ?? "").trim();
+      const email = String(formData.get("email") ?? "").trim().toLowerCase();
+      if (name.length < 2 || name.length > 100) {
+        setErrorMsg("Nama pemesan harus 2 sampai 100 karakter.");
+        return;
+      }
+      if (!emailPattern.test(email)) {
+        setErrorMsg("Format email belum benar. Cek lagi email pemesan.");
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        const { order } = await createGuestOrder({ name, email, items });
+        router.push(`/guest/checkout/${order.id}`);
+      } catch (error) {
+        setErrorMsg(
+          getApiErrorMessage(error, "Gagal membuat order. Silakan coba lagi."),
+        );
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       const order = await createOrder({
         eventId: formData.get("eventId")?.toString() ?? eventId,
-        customer: session,
+        customer: currentSession,
         items,
         customerPhone: formData.get("phone")?.toString() || undefined,
       });
 
-      if (!order) {
-        alert("Fitur belum tersedia");
-        return;
-      }
       router.push(`/checkout/${order.id}`);
     } catch (error) {
-      alert(getApiErrorMessage(error, "Gagal membuat order. Silakan coba lagi."));
+      setErrorMsg(
+        getApiErrorMessage(error, "Gagal membuat order. Silakan coba lagi."),
+      );
+      setIsSubmitting(false);
     }
   }
 
@@ -88,6 +118,7 @@ export function TicketSelector({
               : "Tiket yang kamu pilih tidak tersedia. Coba jumlah lain."}
           </Alert>
         )}
+        {errorMsg && <Alert tone="danger">{errorMsg}</Alert>}
 
         {ticketTypes.map((ticket) => {
           const remaining = Math.max(0, ticket.quota - ticket.sold);
@@ -176,18 +207,60 @@ export function TicketSelector({
           )}
         </div>
 
-        <div className="mt-5">
-          <label className="label" htmlFor="phone">
-            Nomor WhatsApp
-          </label>
-          <input
-            id="phone"
-            name="phone"
-            defaultValue={defaultPhone}
-            placeholder="08xxxxxxxxxx"
-            className="input"
-          />
-        </div>
+        {session ? (
+          <div className="mt-5">
+            <label className="label" htmlFor="phone">
+              Nomor WhatsApp
+            </label>
+            <input
+              id="phone"
+              name="phone"
+              defaultValue={defaultPhone}
+              placeholder="08xxxxxxxxxx"
+              className="input"
+            />
+          </div>
+        ) : (
+          <div className="mt-5 space-y-3 rounded-control border border-dashed border-line bg-canvas p-3">
+            <p className="text-xs font-semibold text-navy-900">
+              Checkout tanpa akun
+            </p>
+            <Field label="Nama pemesan" htmlFor="guest-name">
+              <Input
+                id="guest-name"
+                name="name"
+                autoComplete="name"
+                required
+                minLength={2}
+                maxLength={100}
+                placeholder="Nama lengkap"
+              />
+            </Field>
+            <Field
+              label="Email"
+              htmlFor="guest-email"
+              hint="E-ticket dan tautan verifikasi dikirim ke email ini."
+            >
+              <Input
+                id="guest-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                placeholder="nama@email.com"
+              />
+            </Field>
+            <p className="text-xs text-muted">
+              Sudah punya akun?{" "}
+              <Link
+                href={`/login?next=${encodeURIComponent(`/events/${eventId}/tickets`)}`}
+                className="font-semibold text-navy-900 underline-offset-4 hover:underline"
+              >
+                Masuk
+              </Link>
+            </p>
+          </div>
+        )}
 
         <div className="my-5 border-t border-dashed border-line" />
 
@@ -202,8 +275,13 @@ export function TicketSelector({
           </div>
         </div>
 
-        <Button type="submit" disabled={count === 0} className="mt-5 w-full">
-          Lanjut ke Pembayaran <ArrowRight className="h-4 w-4" />
+        <Button
+          type="submit"
+          disabled={count === 0 || isSubmitting}
+          className="mt-5 w-full"
+        >
+          {isSubmitting ? "Memproses..." : "Lanjut ke Pembayaran"}{" "}
+          <ArrowRight className="h-4 w-4" />
         </Button>
 
         <p className="mt-3 flex items-start gap-2 text-xs text-muted">

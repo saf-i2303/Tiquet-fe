@@ -81,8 +81,8 @@ export default function AdminEventDetailPage({
 
   if (isLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       </main>
@@ -90,8 +90,8 @@ export default function AdminEventDetailPage({
   }
   if (errorMsg) {
     return (
-      <main>
-        <Alert tone="danger" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       </main>
@@ -109,7 +109,7 @@ export default function AdminEventDetailPage({
   const meta = categoryMeta[event.category];
 
   return (
-    <main>
+    <main className="section-stack">
       <DetailHeader
         backHref="/admin/events"
         backLabel="Kembali ke moderasi event"
@@ -196,6 +196,24 @@ export default function AdminEventDetailPage({
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="section-stack">
+          <Card className="p-5">
+            <CardHeader title="Banner event" />
+            <div className="mt-4 overflow-hidden rounded-control border border-line bg-canvas">
+              {event.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- banner URL is a local API path
+                <img
+                  src={event.imageUrl}
+                  alt={`Banner ${event.title}`}
+                  className="aspect-[16/9] w-full object-cover"
+                />
+              ) : (
+                <div className="flex aspect-[16/9] items-center justify-center px-4 text-sm text-muted">
+                  Belum ada banner
+                </div>
+              )}
+            </div>
+          </Card>
+
           <Card className="p-5">
             <CardHeader title="Deskripsi event" />
             <p className="body-copy mt-2 text-navy-800">

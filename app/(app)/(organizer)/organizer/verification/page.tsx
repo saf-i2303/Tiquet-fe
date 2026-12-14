@@ -2,13 +2,14 @@
 
 import { use, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, FileText, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, Download, FileText, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { getApiErrorMessage } from "@/lib/api";
 import {
   addOrganizerDocument,
   deleteOrganizerDocument,
+  downloadOrganizerDocument,
   getOrganizer,
   listOrganizerDocuments,
   submitVerification,
@@ -16,6 +17,7 @@ import {
 } from "@/services/organizerServices";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
@@ -43,10 +45,12 @@ export default function OrganizerVerificationPage({
   const router = useRouter();
   const [organizer, setOrganizer] = useState<Organizer | undefined>();
   const [isDataLoading, setIsDataLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [submittedLocally, setSubmittedLocally] = useState(false);
   const [uploadedLocally, setUploadedLocally] = useState(false);
   const [localError, setLocalError] = useState("");
   const [deletingId, setDeletingId] = useState("");
+  const [downloadingId, setDownloadingId] = useState("");
   const [deleteError, setDeleteError] = useState("");
 
   useEffect(() => {
@@ -56,10 +60,14 @@ export default function OrganizerVerificationPage({
 
     getOrganizer(organizerId)
       .then((data) => {
-        if (active) setOrganizer(data);
+        if (!active) return;
+        setOrganizer(data);
+        setLoadError(!data);
       })
       .catch(() => {
-        if (active) setOrganizer(undefined);
+        if (!active) return;
+        setOrganizer(undefined);
+        setLoadError(true);
       })
       .finally(() => {
         if (active) setIsDataLoading(false);
@@ -76,7 +84,10 @@ export default function OrganizerVerificationPage({
     const organizerId = requireOrganizerId(user!);
     getOrganizer(organizerId)
       .then((data) => {
-        if (data) setOrganizer(data);
+        if (data) {
+          setOrganizer(data);
+          setLoadError(false);
+        }
       })
       .catch(() => undefined);
     router.refresh();
@@ -96,6 +107,26 @@ export default function OrganizerVerificationPage({
     }
   }
 
+  async function handleDownloadDocument(doc: Organizer["documents"][number]) {
+    setDownloadingId(doc.id);
+    setDeleteError("");
+    try {
+      const blob = await downloadOrganizerDocument(doc.id);
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = doc.name;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setDeleteError(getApiErrorMessage(error, "Gagal mengunduh dokumen."));
+    } finally {
+      setDownloadingId("");
+    }
+  }
+
   async function handleUpload(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     const data = new FormData(formEvent.currentTarget);
@@ -106,7 +137,7 @@ export default function OrganizerVerificationPage({
       setLocalError("file");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > 3 * 1024 * 1024) {
       setLocalError("size");
       return;
     }
@@ -114,7 +145,7 @@ export default function OrganizerVerificationPage({
     try {
       await addOrganizerDocument({
         doc_type: docTypeByLabel[label] ?? "other",
-        file_name: file.name,
+        file,
       });
       setLocalError("");
       setUploadedLocally(true);
@@ -145,12 +176,32 @@ export default function OrganizerVerificationPage({
     }
   }
 
-  if (!organizer) return <Alert tone="danger">Data organizer tidak ditemukan.</Alert>;
+  if (!organizer) {
+    return (
+      <main className="section-stack">
+        <PageHeader
+          kicker="Kepatuhan"
+          title="Verifikasi organizer"
+          subtitle="Lengkapi dokumen agar event kamu bisa lolos moderasi dan tayang di marketplace."
+        />
+        <Alert tone="danger" className="mb-5">
+          {loadError
+            ? "Data organizer belum tersedia. Lengkapi profil organizer terlebih dahulu."
+            : "Memuat data organizer..."}
+        </Alert>
+        {loadError && (
+          <ButtonLink href="/organizer/profile" size="sm">
+            Buka profil organizer
+          </ButtonLink>
+        )}
+      </main>
+    );
+  }
 
   const activeError = localError || error;
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Kepatuhan"
         title="Verifikasi organizer"
@@ -174,7 +225,7 @@ export default function OrganizerVerificationPage({
       )}
       {activeError === "size" && (
         <Alert tone="danger" className="mb-5">
-          Ukuran file melebihi 5 MB. Kompres dokumen lalu coba lagi.
+          Ukuran file melebihi 3 MB. Kompres dokumen lalu coba lagi.
         </Alert>
       )}
       {activeError === "documents" && (
@@ -223,6 +274,16 @@ export default function OrganizerVerificationPage({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    onClick={() => void handleDownloadDocument(document)}
+                    disabled={downloadingId === document.id}
+                    aria-label={`Unduh ${document.name}`}
+                  >
+                    <Download className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => handleDeleteDocument(document.id)}
                     disabled={deletingId === document.id}
                     aria-label={`Hapus ${document.name}`}
@@ -245,7 +306,7 @@ export default function OrganizerVerificationPage({
               className="mt-0"
             />
             <p className="mt-1 text-xs text-muted">
-              Unggah akta perusahaan, NPWP, atau KTP owner. Format PDF/JPG maksimal 5 MB.
+              Unggah akta perusahaan, NPWP, atau KTP owner. Format PDF/JPG/PNG maksimal 3 MB.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-[200px_1fr_auto]">
               <Field label="Jenis dokumen" htmlFor="type">

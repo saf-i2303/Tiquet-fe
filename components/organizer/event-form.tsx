@@ -1,15 +1,21 @@
-"use client";
+﻿"use client";
 
-import type { FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Save } from "lucide-react";
+import { ImagePlus, Save } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { categoryMeta, cities } from "@/lib/constants";
-import { getUserFromStorage } from "@/lib/api";
+import { getUserFromStorage, getApiErrorMessage } from "@/lib/api";
+import {
+  BANNER_ACCEPT,
+  prepareBannerFile,
+  validateBannerFile,
+} from "@/lib/image";
 import { requireOrganizerId } from "@/lib/ownership";
-import { saveEvent } from "@/services/eventServices";
+import { saveEvent, uploadEventBanner } from "@/services/eventServices";
 import { toDateTimeInput } from "@/lib/utils";
 import type { Event, EventWithStats } from "@/types/event";
 
@@ -21,28 +27,74 @@ export function EventForm({
   onSaved?: () => void;
 }) {
   const router = useRouter();
+  const [currentEventId, setCurrentEventId] = useState(event?.id);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [bannerPreview, setBannerPreview] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+    };
+  }, [bannerPreview]);
+
+  function handleBannerChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    setBannerError(null);
+    if (bannerPreview) {
+      URL.revokeObjectURL(bannerPreview);
+      setBannerPreview(null);
+    }
+    if (!file) {
+      setBannerFile(null);
+      return;
+    }
+    const validationError = validateBannerFile(file);
+    if (validationError) {
+      setBannerFile(null);
+      e.target.value = "";
+      setBannerError(validationError);
+      return;
+    }
+    setBannerFile(file);
+    setBannerPreview(URL.createObjectURL(file));
+  }
 
   async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
+    setFormError(null);
+    setBannerError(null);
+
     const data = new FormData(formEvent.currentTarget);
     const title = String(data.get("title") ?? "").trim();
     const venue = String(data.get("venue") ?? "").trim();
     const date = String(data.get("date") ?? "").trim();
 
     if (!title || !venue || !date) {
-      window.alert("Nama event, venue, dan tanggal wajib diisi.");
+      setFormError("Nama event, venue, dan tanggal wajib diisi.");
       return;
     }
 
     const user = getUserFromStorage();
     if (!user) {
-      window.alert("Sesi berakhir. Silakan masuk kembali.");
+      setFormError("Sesi berakhir. Silakan masuk kembali.");
       return;
     }
 
+    if (bannerFile) {
+      const validationError = validateBannerFile(bannerFile);
+      if (validationError) {
+        setBannerError(validationError);
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
     try {
-      await saveEvent({
-        id: event?.id,
+      const saved = await saveEvent({
+        id: currentEventId,
         organizerId: requireOrganizerId(user),
         organizerName: user.name,
         title,
@@ -55,16 +107,45 @@ export function EventForm({
         description: String(data.get("description") ?? ""),
         status: String(data.get("status") ?? "draft") as Event["status"],
       });
+      setCurrentEventId(saved.id);
+
+      if (bannerFile) {
+        try {
+          const prepared = await prepareBannerFile(bannerFile);
+          await uploadEventBanner(saved.id, prepared);
+          setBannerFile(null);
+          setBannerPreview("");
+        } catch (uploadError) {
+          const message = getApiErrorMessage(
+            uploadError,
+            "Banner gagal diunggah.",
+          );
+          // Event sudah tersimpan; jangan redirect agar pesan error tetap terlihat dan user bisa retry.
+          setFormError(`Event tersimpan, tetapi banner gagal diunggah. ${message}`);
+          onSaved?.();
+          return;
+        }
+      }
+
       onSaved?.();
       router.refresh();
+      if (!event) {
+        router.replace(`/organizer/events/${saved.id}/edit`);
+      }
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : "Gagal menyimpan event.");
+      setFormError(getApiErrorMessage(error, "Gagal menyimpan event."));
+    } finally {
+      setIsSubmitting(false);
     }
   }
+
+  const currentBanner = bannerPreview || event?.imageUrl || null;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {event && <input type="hidden" name="id" value={event.id} />}
+
+      {formError && <Alert tone="danger">{formError}</Alert>}
 
       <Card className="space-y-5 p-5 sm:p-6">
         <CardHeader title="Informasi utama" description="Detail dasar yang tampil di halaman event." />
@@ -126,6 +207,60 @@ export function EventForm({
               placeholder="Jl. ..."
             />
           </Field>
+        </div>
+      </Card>
+
+      <Card className="space-y-5 p-5 sm:p-6">
+        <CardHeader
+          title="Banner event"
+          description="Tampilkan identitas visual event di halaman publik."
+        />
+
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,280px)_1fr] sm:items-start">
+          <div className="overflow-hidden rounded-control border border-line bg-canvas">
+            {currentBanner ? (
+              // eslint-disable-next-line @next/next/no-img-element -- preview can be blob/data/local API path
+              <img
+                src={currentBanner}
+                alt={bannerPreview ? "Preview banner baru" : `Banner ${event?.title ?? "event"}`}
+                className="aspect-[16/9] h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex aspect-[16/9] items-center justify-center text-muted">
+                <div className="flex flex-col items-center gap-2 px-4 text-center">
+                  <ImagePlus className="h-6 w-6" aria-hidden="true" />
+                  <span className="text-xs">Belum ada banner</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <Field
+              label="Unggah banner"
+              htmlFor="banner"
+              hint="Format JPG, PNG, atau WebP. Maksimal 5 MiB. Gambar akan diperkecil otomatis bila terlalu besar."
+            >
+              <Input
+                id="banner"
+                name="banner"
+                type="file"
+                accept={BANNER_ACCEPT}
+                onChange={handleBannerChange}
+              />
+            </Field>
+            {bannerPreview && (
+              <p className="text-xs text-muted">
+                Preview menampilkan banner baru. Banner akan diunggah setelah event berhasil disimpan.
+              </p>
+            )}
+            {!bannerPreview && event?.imageUrl && (
+              <p className="text-xs text-muted">
+                Banner saat ini akan tetap dipakai jika Anda tidak memilih file baru.
+              </p>
+            )}
+            {bannerError && <Alert tone="danger">{bannerError}</Alert>}
+          </div>
         </div>
       </Card>
 
@@ -220,10 +355,13 @@ export function EventForm({
       </Card>
 
       <div className="flex justify-end">
-        <Button type="submit">
-          <Save className="h-4 w-4" aria-hidden="true" /> Simpan event
+        <Button type="submit" disabled={isSubmitting}>
+          <Save className="h-4 w-4" aria-hidden="true" />
+          {isSubmitting ? "Menyimpan..." : "Simpan event"}
         </Button>
       </div>
     </form>
   );
 }
+
+

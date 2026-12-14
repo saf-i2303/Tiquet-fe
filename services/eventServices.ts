@@ -33,6 +33,7 @@ export interface ApiEvent {
   id: string;
   title: string;
   description?: string;
+  banner_url?: string | null;
   start_at: string;
   end_at?: string;
   status: string;
@@ -44,6 +45,7 @@ export interface ApiEvent {
   venue_id?: string;
   published_at?: string;
   created_at?: string;
+  updated_at?: string;
 }
 
 /** `event.Event` dari endpoint organizer: hanya ID kategori/venue. */
@@ -51,6 +53,7 @@ export interface ApiOrganizerEvent {
   id: string;
   title: string;
   description?: string;
+  banner_url?: string | null;
   start_at: string;
   end_at?: string;
   status: string;
@@ -58,10 +61,40 @@ export interface ApiOrganizerEvent {
   category_id?: number;
   venue_id?: string;
   created_at?: string;
+  updated_at?: string;
 }
 
 export type ApiEventList = Paginated<ApiEvent>;
 export type ApiOrganizerEventList = Paginated<ApiOrganizerEvent>;
+
+/**
+ * Backend mengirim `banner_url` sebagai path relatif (`/api/v1/events/:id/banner`).
+ * Path relatif dipakai apa adanya agar melewati rewrite Next dan bisa diproses
+ * oleh optimizer `next/image` tanpa konfigurasi remotePatterns.
+ */
+export function resolveEventImageUrl(
+  bannerUrl?: string | null,
+): string | undefined {
+  if (!bannerUrl) return undefined;
+  if (
+    /^https?:\/\//i.test(bannerUrl) ||
+    bannerUrl.startsWith("data:") ||
+    bannerUrl.startsWith("blob:")
+  ) {
+    return bannerUrl;
+  }
+  return bannerUrl.startsWith("/") ? bannerUrl : `/${bannerUrl}`;
+}
+
+/** Tambahkan versi agar banner pengganti tidak tertahan cache setelah update. */
+function withImageVersion(
+  url: string | undefined,
+  version?: string,
+): string | undefined {
+  if (!url || !version) return url;
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}v=${encodeURIComponent(version)}`;
+}
 
 const categorySlugByValue: Record<EventCategory, string> = {
   music: "konser",
@@ -153,6 +186,10 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
     status: toUiStatus(item.status),
     featured: false,
     rating: 0,
+    imageUrl: withImageVersion(
+      resolveEventImageUrl(item.banner_url),
+      item.updated_at,
+    ),
   };
   return withTicketStats(base, tickets, item.id);
 }
@@ -182,6 +219,10 @@ export function toOrganizerEvent(
       status: toUiStatus(item.status),
       featured: false,
       rating: 0,
+      imageUrl: withImageVersion(
+        resolveEventImageUrl(item.banner_url),
+        item.updated_at,
+      ),
     },
     tickets,
     item.id,
@@ -585,6 +626,31 @@ export async function cancelEvent(id: string, reason: string): Promise<ApiEvent>
     await api.post<ApiResponse<ApiEvent>>(
       `/organizer/events/${encodeURIComponent(id)}/cancel`,
       { reason },
+    ),
+  );
+}
+
+/* ------------------------------- Event banner ------------------------------ */
+
+export interface EventBannerUploadResult {
+  id: string;
+  banner_url: string;
+}
+
+/**
+ * POST /api/v1/organizer/events/:id/banner
+ * Multipart dengan field `file`; backend menerima JPEG/PNG/WebP maks 5 MiB.
+ */
+export async function uploadEventBanner(
+  eventId: string,
+  file: File,
+): Promise<EventBannerUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return unwrap(
+    await api.upload<ApiResponse<EventBannerUploadResult>>(
+      `/organizer/events/${encodeURIComponent(eventId)}/banner`,
+      formData,
     ),
   );
 }

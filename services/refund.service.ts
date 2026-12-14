@@ -1,8 +1,6 @@
-import { api, unwrap, type QueryParams } from "@/lib/api";
+import { ApiError, api, unwrap, type QueryParams } from "@/lib/api";
 import type { ApiResponse, Paginated } from "@/types/api";
 import type { Refund } from "@/types/refund";
-import { getUsers } from "@/services/adminServices";
-import type { User } from "@/types/user";
 
 /* --------------------------- Backend wire types -------------------------- */
 
@@ -128,27 +126,27 @@ export async function getMyRefundById(id: string): Promise<RefundRecord | undefi
 
 /* --------------------------------- Admin --------------------------------- */
 
+/** GET /api/v1/admin/refunds — daftar seluruh pengajuan refund. */
 export async function getRefunds(params: GetRefundsParams = {}): Promise<RefundRecord[]> {
-  const [response, users] = await Promise.all([
-    api.get<ApiResponse<Paginated<ApiRefund>>>("/admin/refunds", toQuery(params)),
-    getUsers({ limit: 100 }).catch(() => [] as User[]),
-  ]);
-  const usersById = new Map(users.map((user) => [user.id, user] as const));
-  return (unwrap(response)?.items ?? []).map((item) => {
-    const refund = toRefund(item);
-    const customer = usersById.get(item.user_id);
-    return customer
-      ? { ...refund, customerName: customer.name }
-      : refund;
-  });
+  const response = await api.get<ApiResponse<Paginated<ApiRefund>>>(
+    "/admin/refunds",
+    toQuery({ page: 1, limit: 100, ...params }),
+  );
+  return (unwrap(response)?.items ?? []).map(toRefund);
 }
 
+/** GET /api/v1/admin/refunds/:id */
 export async function getRefundById(id: string): Promise<RefundRecord | undefined> {
-  const response = await api.get<ApiResponse<ApiRefund>>(
-    `/admin/refunds/${encodeURIComponent(id)}`,
-  );
-  const data = unwrap(response);
-  return data ? toRefund(data) : undefined;
+  try {
+    const response = await api.get<ApiResponse<ApiRefund>>(
+      `/admin/refunds/${encodeURIComponent(id)}`,
+    );
+    const data = unwrap(response);
+    return data ? toRefund(data) : undefined;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined;
+    throw error;
+  }
 }
 
 export async function approveRefund(id: string): Promise<Refund> {

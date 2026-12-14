@@ -8,8 +8,8 @@ export interface AuditLog {
 }
 
 /**
- * Preferensi platform yang dipakai UI. Backend belum memiliki endpoint
- * `/admin/settings`, sehingga nilai awalnya adalah zero-value bertipe.
+ * Preferensi platform yang dipakai UI. Disimpan dan dibaca lewat
+ * `GET/PUT /admin/settings` (kontrak camelCase dari backend).
  */
 export interface PlatformSettings {
   serviceFee: number;

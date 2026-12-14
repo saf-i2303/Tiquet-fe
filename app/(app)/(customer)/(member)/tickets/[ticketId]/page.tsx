@@ -75,7 +75,7 @@ export default function TicketDetailPage() {
     <main className="mx-auto w-full max-w-md px-4 py-6 sm:px-6">
       <BackLink href="/tickets" label="Kembali ke tiket saya" />
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
