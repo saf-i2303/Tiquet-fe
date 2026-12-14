@@ -2,8 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { ArrowRight, BadgeCheck, Eye, EyeOff, Users } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  Eye,
+  EyeOff,
+  MailCheck,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -12,17 +21,36 @@ import { getApiErrorMessage, saveTokensToStorage } from "@/lib/api";
 import { hasOrganizerRole, organizerSignInRoute } from "@/lib/organizer-access";
 import { roleHomePath } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { loginRequest, registerRequest, toSessionUser } from "@/services/authServices";
+import {
+  requestRegisterOtpRequest,
+  resendRegisterOtpRequest,
+  toSessionUser,
+  verifyRegisterOtpRequest,
+} from "@/services/authServices";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function RegisterForm() {
   const router = useRouter();
   const { setUser } = useAuth();
+  const [step, setStep] = useState<"form" | "otp">("form");
   const [role, setRole] = useState<"customer" | "organizer">("customer");
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [isResending, setIsResending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [infoMsg, setInfoMsg] = useState("");
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -56,10 +84,45 @@ export function RegisterForm() {
 
     setIsLoading(true);
     setErrorMsg("");
+    setInfoMsg("");
     try {
-      await registerRequest({ email, password, full_name: fullName, role });
-      // Register backend tidak mengembalikan token: login dengan kredensial yang sama.
-      const data = await loginRequest({ email, password });
+      const result = await requestRegisterOtpRequest({
+        email,
+        password,
+        full_name: fullName,
+        role,
+      });
+      setPendingEmail(result.email);
+      setOtp("");
+      setCooldown(result.cooldown_seconds || 30);
+      setInfoMsg(`Kode OTP 6 digit telah dikirim ke ${result.email}.`);
+      setStep("otp");
+    } catch (error) {
+      setErrorMsg(
+        getApiErrorMessage(error, "Registrasi gagal, silakan coba lagi."),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isLoading) return;
+
+    const cleanOtp = otp.replace(/\D/g, "");
+    if (cleanOtp.length !== 6) {
+      setErrorMsg("Masukkan 6 digit kode OTP dari email kamu.");
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMsg("");
+    try {
+      const data = await verifyRegisterOtpRequest({
+        email: pendingEmail,
+        otp: cleanOtp,
+      });
       const user = toSessionUser(data.user);
       saveTokensToStorage(data.access_token, data.refresh_token);
       setUser(user);
@@ -68,9 +131,114 @@ export function RegisterForm() {
         : roleHomePath(user);
       router.push(destination);
     } catch (error) {
-      setErrorMsg(getApiErrorMessage(error, "Registrasi gagal, silakan coba lagi."));
+      setErrorMsg(
+        getApiErrorMessage(error, "Kode OTP tidak valid atau sudah kedaluwarsa."),
+      );
       setIsLoading(false);
     }
+  }
+
+  async function handleResendOtp() {
+    if (isResending || cooldown > 0 || !pendingEmail) return;
+    setIsResending(true);
+    setErrorMsg("");
+    setInfoMsg("");
+    try {
+      const result = await resendRegisterOtpRequest(pendingEmail);
+      setCooldown(result.cooldown_seconds || 30);
+      setInfoMsg(`Kode OTP baru telah dikirim ke ${pendingEmail}.`);
+    } catch (error) {
+      setErrorMsg(
+        getApiErrorMessage(error, "Gagal mengirim ulang kode OTP."),
+      );
+    } finally {
+      setIsResending(false);
+    }
+  }
+
+  if (step === "otp") {
+    return (
+      <div className="w-full">
+        <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-gold-100 text-gold-600">
+          <MailCheck className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <h1 className="type-page text-navy-900">Verifikasi email kamu</h1>
+        <p className="body-copy mt-1 text-muted">
+          Masukkan 6 digit kode OTP yang kami kirimkan ke{" "}
+          <span className="font-semibold text-navy-900">{pendingEmail}</span>.
+        </p>
+
+        {errorMsg && (
+          <Alert tone="danger" className="mt-3">
+            {errorMsg}
+          </Alert>
+        )}
+
+        {infoMsg && !errorMsg && (
+          <Alert tone="success" className="mt-3">
+            {infoMsg}
+          </Alert>
+        )}
+
+        <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
+          <Field
+            label="Kode OTP (6 digit)"
+            htmlFor="register-otp"
+            hint="Berlaku 10 menit. Cek folder inbox atau spam."
+          >
+            <Input
+              id="register-otp"
+              name="otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="000000"
+              className="text-center font-mono text-xl font-bold tracking-[0.45em]"
+            />
+          </Field>
+
+          <Button type="submit" disabled={isLoading || otp.length !== 6} className="w-full">
+            {isLoading ? "Memverifikasi..." : "Verifikasi & Aktifkan Akun"}{" "}
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </form>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          <button
+            type="button"
+            onClick={() => {
+              setStep("form");
+              setErrorMsg("");
+              setInfoMsg("");
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 font-medium text-muted transition hover:text-navy-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Ubah data / email
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResendOtp}
+            disabled={isResending || cooldown > 0}
+            className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-navy-900 transition hover:text-gold-600 disabled:cursor-not-allowed disabled:text-muted"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", isResending && "animate-spin")}
+              aria-hidden="true"
+            />
+            {cooldown > 0
+              ? `Kirim ulang (${cooldown}s)`
+              : isResending
+                ? "Mengirim..."
+                : "Kirim ulang OTP"}
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -185,7 +353,7 @@ export function RegisterForm() {
         </div>
 
         <Button type="submit" disabled={isLoading} className="mt-5 w-full">
-          {isLoading ? "Memproses..." : "Buat akun"}{" "}
+          {isLoading ? "Mengirim kode OTP..." : "Buat akun"}{" "}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </form>

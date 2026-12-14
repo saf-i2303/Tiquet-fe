@@ -31,8 +31,15 @@ export interface AuthData {
   user: AuthUser;
 }
 
+export interface RegisterOtpData {
+  email: string;
+  expires_in: number;
+  cooldown_seconds: number;
+}
+
 export type AuthEnvelope = ApiResponse<AuthData>;
 export type UserEnvelope = ApiResponse<AuthUser>;
+export type RegisterOtpEnvelope = ApiResponse<RegisterOtpData>;
 
 export interface AuthFormState {
   error?: string;
