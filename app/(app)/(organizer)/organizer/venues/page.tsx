@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MapPin } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ export default function OrganizerVenuesPage() {
   const [venues, setVenues] = useState<VenueRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  const [needsProfile, setNeedsProfile] = useState(false);
   const [savedLocally, setSavedLocally] = useState(false);
 
   useEffect(() => {
@@ -27,11 +29,19 @@ export default function OrganizerVenuesPage() {
         if (!active) return;
         setVenues(data);
         setErrorMsg("");
+        setNeedsProfile(false);
       })
       .catch((error) => {
         if (!active) return;
         setVenues([]);
-        setErrorMsg(getApiErrorMessage(error, "Gagal memuat data venue."));
+        const status = (error as { status?: number })?.status;
+        const notFound = status === 404 || /organizer profile not found/i.test(String(error));
+        setNeedsProfile(notFound);
+        setErrorMsg(
+          notFound
+            ? "Profil organizer belum tersedia."
+            : getApiErrorMessage(error, "Gagal memuat data venue."),
+        );
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -76,7 +86,7 @@ export default function OrganizerVenuesPage() {
   }
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Lokasi acara"
         title="Venue"
@@ -87,7 +97,16 @@ export default function OrganizerVenuesPage() {
         <Alert tone="success" className="mb-5">Venue berhasil ditambahkan.</Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-5">{errorMsg}</Alert>
+        <Alert tone="danger" className="mb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{errorMsg}</span>
+            {needsProfile && (
+              <ButtonLink href="/organizer/profile" size="sm" variant="outline">
+                Buka profil organizer
+              </ButtonLink>
+            )}
+          </div>
+        </Alert>
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">

@@ -16,7 +16,7 @@ import {
   getPlatformStats,
 } from "@/services/adminServices";
 import { getCurrentUser, toSessionUser } from "@/services/authServices";
-import { getCheckInSummary, getCheckIns, getGateEvents } from "@/services/checkin.service";
+import { getCheckInAnalytics, getCheckInSummary, getGateEvents } from "@/services/checkin.service";
 import { listEvents } from "@/services/eventServices";
 import { listOrders } from "@/services/order.service";
 import {
@@ -436,15 +436,15 @@ async function gateInsights(): Promise<ProfileInsights> {
   );
 
   const primaryEvent = events[0];
-  const history = primaryEvent
-    ? await getCheckIns(primaryEvent.id, { limit: 100 }).catch(() => [])
+  const analytics = primaryEvent
+    ? await getCheckInAnalytics(primaryEvent.id, { groupBy: "hour" }).catch(() => [])
     : [];
   const hourlyBuckets = new Map<string, number>();
-  for (const entry of history) {
-    const date = new Date(entry.at);
+  for (const point of analytics) {
+    const date = new Date(point.date);
     if (Number.isNaN(date.getTime())) continue;
-    const label = `${String(date.getHours()).padStart(2, "0")}:00`;
-    hourlyBuckets.set(label, (hourlyBuckets.get(label) ?? 0) + 1);
+    const label = `${String(date.getUTCHours()).padStart(2, "0")}:00`;
+    hourlyBuckets.set(label, (hourlyBuckets.get(label) ?? 0) + point.count);
   }
 
   return {

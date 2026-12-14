@@ -96,8 +96,8 @@ export default function OrderDetailPage() {
 
   if (isLoading || !session) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       </main>
@@ -107,9 +107,9 @@ export default function OrderDetailPage() {
   const order = requireOwnedOrder(foundOrder, session);
 
   return (
-    <main>
+    <main className="section-stack">
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -153,18 +153,18 @@ export default function OrderDetailPage() {
       />
 
       {order.status === "pending" && (
-        <Alert tone="warning" className="mb-4">
+        <Alert tone="warning" className="mb-5">
           Selesaikan pembayaran sebelum {formatDateTime(order.expiresAt)} agar tiket tidak
           dilepas kembali.
         </Alert>
       )}
       {order.status === "expired" && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           Batas waktu pembayaran untuk order ini telah berakhir.
         </Alert>
       )}
       {order.status === "cancelled" && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Order ini telah dibatalkan.
         </Alert>
       )}

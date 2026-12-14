@@ -25,7 +25,7 @@ export default async function NewEventPage({
   const { error } = await searchParams;
 
   return (
-    <main>
+    <main className="section-stack">
       <BackLink href="/organizer/events" label="Kembali ke daftar event" />
 
       <PageHeader

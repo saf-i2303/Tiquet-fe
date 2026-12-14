@@ -15,7 +15,6 @@ import {
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { TrendPill } from "@/components/dashboard/trend-pill";
 import { QuickLinksCard } from "@/components/shared/quick-links-card";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -35,7 +34,6 @@ import {
   organizerStatusMeta,
 } from "@/lib/constants";
 import { computeTrend, ratio, summarizeFinance } from "@/lib/finance";
-import { sampleAdminOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
 import {
   getAdminAnalyticsSales,
@@ -138,14 +136,11 @@ export default function AdminDashboardPage() {
     .filter((event) => event.status === "pending")
     .slice(0, 5);
 
-  // Endpoint daftar order platform belum tersedia; pakai contoh untuk pratinjau.
-  const usingSampleOrders = orders.length === 0;
-  const orderSource = usingSampleOrders ? sampleAdminOrders : orders;
-
+  // Seluruh angka dan daftar di bawah memakai endpoint admin yang nyata.
   const orderStatusData: DonutSlice[] = statusOrder
     .map((status) => ({
       label: orderStatusMeta[status]?.label ?? status,
-      value: orderSource.filter((order) => order.status === status).length,
+      value: orders.filter((order) => order.status === status).length,
       color: statusPalette[status],
     }))
     .filter((slice) => slice.value > 0);
@@ -215,14 +210,14 @@ export default function AdminDashboardPage() {
     }));
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -319,7 +314,7 @@ export default function AdminDashboardPage() {
         </Card>
       </div>
 
-      <div className="stat-grid mt-4">
+      <div className="stat-grid mt-6">
         <StatTile
           label="Tiket terjual"
           value={stats.ticketsSold.toLocaleString("id-ID")}
@@ -352,19 +347,14 @@ export default function AdminDashboardPage() {
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <CardHeader
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                Status order
-                {usingSampleOrders && <SampleDataNote>Data contoh</SampleDataNote>}
-              </span>
-            }
+            title="Status order"
             description="Komposisi transaksi seluruh platform."
           />
           <div className="mt-4">
             <DonutChart
               data={orderStatusData}
               centerLabel="order"
-              centerValue={orderSource.length.toLocaleString("id-ID")}
+              centerValue={orders.length.toLocaleString("id-ID")}
               valueFormatter={(value) => `${value.toLocaleString("id-ID")} order`}
             />
           </div>
@@ -546,12 +536,7 @@ export default function AdminDashboardPage() {
 
           <Card className="overflow-hidden">
             <CardHeader
-              title={
-                <span className="flex flex-wrap items-center gap-2">
-                  Transaksi terbaru
-                  {usingSampleOrders && <SampleDataNote />}
-                </span>
-              }
+              title="Transaksi terbaru"
               className="p-4"
               action={
                 <ButtonLink href="/admin/transactions" variant="ghost" size="sm">
@@ -559,36 +544,44 @@ export default function AdminDashboardPage() {
                 </ButtonLink>
               }
             />
-            <TableShell>
-              <table className="w-full min-w-[720px]">
-                <thead className="bg-surface">
-                  <tr>
-                    <th className="th">Order</th>
-                    <th className="th">Event</th>
-                    <th className="th">Pembeli</th>
-                    <th className="th">Total</th>
-                    <th className="th">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {orderSource.slice(0, 5).map((order) => (
-                    <tr key={order.id} className="table-row">
-                      <td className="td font-mono text-xs">{order.id}</td>
-                      <td className="td">
-                        <div className="max-w-48 truncate text-sm">{order.eventTitle}</div>
-                      </td>
-                      <td className="td text-xs">{order.customerName}</td>
-                      <td className="td">
-                        <Price value={order.total} />
-                      </td>
-                      <td className="td">
-                        <StatusBadge value={order.status} map={orderStatusMeta} />
-                      </td>
+            {orders.length === 0 ? (
+              <EmptyState
+                title="Belum ada transaksi"
+                description="Transaksi akan muncul di sini setelah pembeli menyelesaikan order."
+                className="m-4"
+              />
+            ) : (
+              <TableShell>
+                <table className="w-full min-w-[720px]">
+                  <thead className="bg-surface">
+                    <tr>
+                      <th className="th">Order</th>
+                      <th className="th">Event</th>
+                      <th className="th">Pembeli</th>
+                      <th className="th">Total</th>
+                      <th className="th">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableShell>
+                  </thead>
+                  <tbody>
+                    {orders.slice(0, 5).map((order) => (
+                      <tr key={order.id} className="table-row">
+                        <td className="td font-mono text-xs">{order.id}</td>
+                        <td className="td">
+                          <div className="max-w-48 truncate text-sm">{order.eventTitle}</div>
+                        </td>
+                        <td className="td text-xs">{order.customerName}</td>
+                        <td className="td">
+                          <Price value={order.total} />
+                        </td>
+                        <td className="td">
+                          <StatusBadge value={order.status} map={orderStatusMeta} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableShell>
+            )}
           </Card>
         </div>
 
@@ -601,17 +594,23 @@ export default function AdminDashboardPage() {
                 </span>
               }
             />
-            <ol className="mt-3 space-y-3">
-              {logs.slice(0, 5).map((log) => (
-                <li key={log.id} className="border-l-2 border-line pl-3">
-                  <div className="text-sm font-semibold text-navy-900">{log["action"]}</div>
-                  <div className="text-xs text-muted">{log.target}</div>
-                  <div className="mt-0.5 text-xs text-muted">
-                    {log.actor} · {formatDateTime(log.at)}
-                  </div>
-                </li>
-              ))}
-            </ol>
+            {logs.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">
+                Belum ada aktivitas yang tercatat.
+              </p>
+            ) : (
+              <ol className="mt-3 space-y-3">
+                {logs.slice(0, 5).map((log) => (
+                  <li key={log.id} className="border-l-2 border-line pl-3">
+                    <div className="text-sm font-semibold text-navy-900">{log["action"]}</div>
+                    <div className="text-xs text-muted">{log.target}</div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      {log.actor} · {formatDateTime(log.at)}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
             <ButtonLink
               href="/admin/activity"
               variant="outline"

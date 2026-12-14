@@ -25,7 +25,6 @@ import {
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { TrendPill } from "@/components/dashboard/trend-pill";
 import { useAuth } from "@/components/providers/auth-provider";
 import { QuickLinksCard } from "@/components/shared/quick-links-card";
@@ -42,7 +41,6 @@ import { TableShell } from "@/components/ui/table-shell";
 import { eventStatusMeta, orderStatusMeta, organizerStatusMeta } from "@/lib/constants";
 import { computeTrend, ratio, summarizeFinance } from "@/lib/finance";
 import { requireOrganizerId } from "@/lib/ownership";
-import { sampleOrganizerOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
 import {
   getOrganizer,
@@ -104,6 +102,7 @@ export default function OrganizerDashboardPage() {
     Awaited<ReturnType<typeof getOrganizerAnalyticsSales>>["series"]
   >([]);
   const [isDataLoading, setIsDataLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (isLoading || !user) return;
@@ -138,6 +137,7 @@ export default function OrganizerDashboardPage() {
         setPayouts([]);
         setRevenueByEvent([]);
         setSales([]);
+        setLoadError(true);
       })
       .finally(() => {
         if (active) setIsDataLoading(false);
@@ -148,11 +148,28 @@ export default function OrganizerDashboardPage() {
     };
   }, [isLoading, user]);
 
-  if (isLoading || !user || isDataLoading || !stats) return null;
+  if (isLoading || !user || isDataLoading) return null;
 
-  // Order listing endpoint belum ada; gunakan data contoh sebagai pratinjau UI.
-  const usingSampleOrders = transactions.length === 0;
-  const orderSource = usingSampleOrders ? sampleOrganizerOrders : transactions;
+  if (!stats || loadError) {
+    return (
+      <main className="section-stack">
+        <PageHeader
+          kicker={
+            <span className="inline-flex items-center gap-1.5">
+              <LayoutDashboard className="h-3.5 w-3.5" aria-hidden="true" /> Organizer
+            </span>
+          }
+          title={`Halo, ${user.name.split(" ")[0]}!`}
+          subtitle="Pantau penghasilan, penjualan tiket, dan pencairan dana dari satu tempat."
+        />
+        <Alert tone="danger">
+          Gagal memuat data dashboard. Periksa koneksi atau coba muat ulang halaman.
+        </Alert>
+      </main>
+    );
+  }
+
+  const orderSource = transactions;
 
   const orderStatusData: DonutSlice[] = statusOrder
     .map((status) => ({
@@ -195,7 +212,7 @@ export default function OrganizerDashboardPage() {
     }));
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker={
           <span className="inline-flex items-center gap-1.5">
@@ -397,10 +414,7 @@ export default function OrganizerDashboardPage() {
             <CardHeader
               title={
                 <SectionTitle icon={<PieChart className="h-4 w-4" aria-hidden="true" />}>
-                  <span className="flex flex-wrap items-center gap-2">
-                    Status order
-                    {usingSampleOrders && <SampleDataNote>Data contoh</SampleDataNote>}
-                  </span>
+                  <span className="flex flex-wrap items-center gap-2">Status order</span>
                 </SectionTitle>
               }
               description="Komposisi transaksi berdasarkan status."
@@ -519,10 +533,7 @@ export default function OrganizerDashboardPage() {
             <CardHeader
               title={
                 <SectionTitle icon={<Receipt className="h-4 w-4" aria-hidden="true" />}>
-                  <span className="flex flex-wrap items-center gap-2">
-                    Transaksi terbaru
-                    {usingSampleOrders && <SampleDataNote />}
-                  </span>
+                  <span className="flex flex-wrap items-center gap-2">Transaksi terbaru</span>
                 </SectionTitle>
               }
               action={

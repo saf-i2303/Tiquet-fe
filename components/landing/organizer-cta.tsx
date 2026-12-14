@@ -1,3 +1,4 @@
+// STATIC MARKETING CONTENT — bukan data API
 import {
   ArrowRight,
   CheckCircle2,

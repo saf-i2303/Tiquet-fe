@@ -35,7 +35,7 @@ export default function MemberLayout({
 
   return (
     <CustomerShell>
-      <div className="page-container py-6">{children}</div>
+      <div className="page-container py-6 lg:py-8">{children}</div>
     </CustomerShell>
   );
 }

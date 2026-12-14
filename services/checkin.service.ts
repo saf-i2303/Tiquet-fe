@@ -188,3 +188,37 @@ export async function getCheckIns(
   );
   return (unwrap(response)?.items ?? []).map((item) => toCheckIn(item));
 }
+
+/* ------------------------- Check-in analytics ------------------------- */
+
+interface ApiCheckInPoint {
+  date: string;
+  count: number;
+}
+
+export interface CheckInAnalyticsPoint {
+  date: string;
+  count: number;
+}
+
+export interface GetCheckInAnalyticsParams {
+  from?: string;
+  to?: string;
+  groupBy?: "hour" | "day" | "week" | "month";
+}
+
+/** GET /api/v1/gate/events/:event_id/analytics/check-ins */
+export async function getCheckInAnalytics(
+  eventId: string,
+  params: GetCheckInAnalyticsParams = {},
+): Promise<CheckInAnalyticsPoint[]> {
+  const response = await api.get<ApiResponse<{ series: ApiCheckInPoint[] }>>(
+    `/gate/events/${encodeURIComponent(eventId)}/analytics/check-ins`,
+    {
+      from: params.from,
+      to: params.to,
+      group_by: params.groupBy,
+    },
+  );
+  return unwrap(response)?.series ?? [];
+}

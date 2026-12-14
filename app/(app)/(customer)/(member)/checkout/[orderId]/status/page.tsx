@@ -117,7 +117,7 @@ export default function PaymentStatusPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-6 sm:px-6">
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}

@@ -165,16 +165,21 @@ export default function AdminOrganizersPage({
   }
 
   return (
-    <main>
+    <main className="section-stack">
       {heading}
+      {isLoading && (
+        <Alert tone="info" className="mb-5">
+          Memuat data...
+        </Alert>
+      )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
 
       {saved && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           Keputusan verifikasi organizer berhasil disimpan.
         </Alert>
       )}
@@ -234,7 +239,7 @@ export default function AdminOrganizersPage({
       </div>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={statusFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/organizers${filter.value ? `?status=${filter.value}` : ""}`,

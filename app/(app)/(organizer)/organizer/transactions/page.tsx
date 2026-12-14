@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Receipt, Ticket, TrendingUp } from "lucide-react";
 import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { SampleDataNote } from "@/components/charts/sample-data-note";
 import { useAuth } from "@/components/providers/auth-provider";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ButtonLink } from "@/components/ui/button-link";
@@ -18,7 +17,6 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { TableShell } from "@/components/ui/table-shell";
 import { orderStatusMeta } from "@/lib/constants";
 import { requireOrganizerId } from "@/lib/ownership";
-import { sampleOrganizerOrders } from "@/lib/sample-data";
 import { formatDate, formatDateTime, formatRupiahShort } from "@/lib/utils";
 import {
   getOrganizerAnalyticsSales,
@@ -91,9 +89,7 @@ export default function OrganizerTransactionsPage({
 
   if (isLoading || !user || isDataLoading) return null;
 
-  // Endpoint organizer/transactions belum tersedia; tampilkan contoh untuk pratinjau UI.
-  const usingSample = transactions.length === 0;
-  const source = usingSample ? sampleOrganizerOrders : transactions;
+  const source = transactions;
 
   const needle = q.trim().toLowerCase();
   const filtered = source.filter((order) => {
@@ -127,7 +123,7 @@ export default function OrganizerTransactionsPage({
   }));
 
   return (
-    <main>
+    <main className="section-stack">
       <PageHeader
         kicker="Keuangan"
         title="Transaksi"
@@ -190,10 +186,7 @@ export default function OrganizerTransactionsPage({
         <Card className="p-5">
           <CardHeader
             title={
-              <span className="flex flex-wrap items-center gap-2">
-                Status transaksi
-                {usingSample && <SampleDataNote />}
-              </span>
+              <span className="flex flex-wrap items-center gap-2">Status transaksi</span>
             }
             description="Komposisi order berdasarkan status."
           />
@@ -207,14 +200,6 @@ export default function OrganizerTransactionsPage({
           </div>
         </Card>
       </div>
-
-      {usingSample && (
-        <div className="mb-4">
-          <SampleDataNote>
-            Daftar transaksi contoh. Endpoint daftar order organizer belum tersedia.
-          </SampleDataNote>
-        </div>
-      )}
 
       <FilterBar
         chips={statusFilters.map((filter) => ({

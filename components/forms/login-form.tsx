@@ -147,6 +147,16 @@ export function LoginForm({ next }: { next?: string }) {
           Daftar gratis
         </Link>
       </p>
+
+      <p className="mt-2 text-center text-xs text-muted">
+        Punya tiket tanpa akun?{" "}
+        <Link
+          href="/guest/access"
+          className="font-semibold text-navy-900 underline-offset-4 transition hover:text-navy-600 hover:underline"
+        >
+          Akses Tiket Saya sebagai tamu
+        </Link>
+      </p>
     </div>
   );
 }

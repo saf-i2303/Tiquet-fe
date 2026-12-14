@@ -154,7 +154,7 @@ export default function OrganizerEventDetailPage({
   const notice = notices[0];
 
   return (
-    <main>
+    <main className="section-stack">
       <DetailHeader
         backHref="/organizer/events"
         backLabel="Kembali ke daftar event"
@@ -242,6 +242,24 @@ export default function OrganizerEventDetailPage({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="section-stack">
+          <Card className="p-5">
+            <CardHeader title="Banner event" />
+            <div className="mt-4 overflow-hidden rounded-control border border-line bg-canvas">
+              {ownedEvent.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- banner URL is a local API path
+                <img
+                  src={ownedEvent.imageUrl}
+                  alt={`Banner ${ownedEvent.title}`}
+                  className="aspect-[16/9] w-full object-cover"
+                />
+              ) : (
+                <div className="flex aspect-[16/9] items-center justify-center px-4 text-sm text-muted">
+                  Belum ada banner
+                </div>
+              )}
+            </div>
+          </Card>
+
           <Card className="p-5">
             <CardHeader
               title="Kategori tiket"

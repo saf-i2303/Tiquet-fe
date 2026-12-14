@@ -5,6 +5,7 @@ import { Download, ScanLine, Users } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { requireOwnedEvent } from "@/lib/ownership";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,10 @@ export default function EventAttendeesPage({
     if (isLoading || !user) return;
     let active = true;
 
-    Promise.all([getEventById(id, { includeUnpublished: true }), getEventAttendees(id)])
+    Promise.all([
+      getEventById(id, { includeUnpublished: true }),
+      getEventAttendees(id).catch(() => [] as Attendee[]),
+    ])
       .then(([eventData, attendeeList]) => {
         if (!active) return;
         setEvent(eventData ?? null);
@@ -60,7 +64,20 @@ export default function EventAttendeesPage({
   }, [id, isLoading, user]);
 
   const ownedEvent = event && user ? requireOwnedEvent(event, user) : null;
-  if (isLoading || !user || isDataLoading || !ownedEvent) return null;
+  if (isLoading || !user || isDataLoading) return null;
+
+  if (!ownedEvent) {
+    return (
+      <main className="section-stack">
+        <BackLink href="/organizer/events" label="Kembali ke daftar event" />
+        <PageHeader kicker="Data peserta" title="Peserta event" className="mt-4" />
+        <Alert tone="danger">
+          Event tidak ditemukan atau bukan milik organizer ini.
+        </Alert>
+      </main>
+    );
+  }
+
   const eventId = ownedEvent.id;
 
   function handleExport() {
@@ -104,7 +121,7 @@ export default function EventAttendeesPage({
   const remaining = attendees.length - checkedIn;
 
   return (
-    <main>
+    <main className="section-stack">
       <BackLink href={`/organizer/events/${ownedEvent.id}`} label="Kembali ke detail event" />
 
       <PageHeader

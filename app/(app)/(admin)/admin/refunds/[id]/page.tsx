@@ -118,8 +118,8 @@ export default function AdminRefundDetailPage({
 
   if (isLoading) {
     return (
-      <main>
-        <Alert tone="info" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       </main>
@@ -127,8 +127,8 @@ export default function AdminRefundDetailPage({
   }
   if (errorMsg && !refund) {
     return (
-      <main>
-        <Alert tone="danger" className="mb-4">
+      <main className="section-stack">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       </main>
@@ -137,14 +137,14 @@ export default function AdminRefundDetailPage({
   if (!refund) notFound();
 
   return (
-    <main>
+    <main className="section-stack">
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
       {successMsg && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           {successMsg}
         </Alert>
       )}

@@ -123,14 +123,14 @@ export default function AdminEventsPage({
     }));
 
   return (
-    <main>
+    <main className="section-stack">
       {isLoading && (
-        <Alert tone="info" className="mb-4">
+        <Alert tone="info" className="mb-5">
           Memuat data...
         </Alert>
       )}
       {errorMsg && (
-        <Alert tone="danger" className="mb-4">
+        <Alert tone="danger" className="mb-5">
           {errorMsg}
         </Alert>
       )}
@@ -142,7 +142,7 @@ export default function AdminEventsPage({
       />
 
       {saved && (
-        <Alert tone="success" className="mb-4">
+        <Alert tone="success" className="mb-5">
           Keputusan moderasi event berhasil disimpan.
         </Alert>
       )}
@@ -205,7 +205,7 @@ export default function AdminEventsPage({
       </div>
 
       <FilterBar
-        className="mb-4"
+        className="mb-5"
         chips={statusFilters.map((filter) => ({
           label: filter.label,
           href: `/admin/events${filter.value ? `?status=${filter.value}` : ""}`,
