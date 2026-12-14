@@ -1,11 +1,12 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { Banknote, Clock, Landmark, Wallet } from "lucide-react";
+import { Banknote, Clock, Eye, Landmark, Wallet, X } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { PayoutRequestForm } from "@/components/organizer/payout-request-form";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -19,6 +20,7 @@ import { requireOrganizerId } from "@/lib/ownership";
 import { formatDate } from "@/lib/utils";
 import {
   getOrganizer,
+  getOrganizerPayoutById,
   getOrganizerPayouts,
   type OrganizerPayoutRecord,
 } from "@/services/organizerServices";
@@ -33,6 +35,8 @@ export default function OrganizerPayoutsPage({
   const { user, isLoading } = useAuth();
   const [organizer, setOrganizer] = useState<Organizer | undefined>();
   const [payouts, setPayouts] = useState<OrganizerPayoutRecord[]>([]);
+  const [selectedPayout, setSelectedPayout] = useState<OrganizerPayoutRecord | null>(null);
+  const [loadingDetailId, setLoadingDetailId] = useState("");
   const [isDataLoading, setIsDataLoading] = useState(true);
 
   useEffect(() => {
@@ -81,6 +85,16 @@ export default function OrganizerPayoutsPage({
         </ButtonLink>
       </main>
     );
+  }
+
+  async function handleViewDetail(payout: OrganizerPayoutRecord) {
+    setLoadingDetailId(payout.id);
+    try {
+      const fresh = await getOrganizerPayoutById(payout.id);
+      setSelectedPayout(fresh ?? payout);
+    } finally {
+      setLoadingDetailId("");
+    }
   }
 
   const settled = payouts
@@ -147,7 +161,74 @@ export default function OrganizerPayoutsPage({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="section-stack">
-          <PayoutRequestForm available={available} />
+          <PayoutRequestForm
+            available={available}
+            onCreated={(created) => {
+              setPayouts((current) => [created, ...current.filter((p) => p.id !== created.id)]);
+              setSelectedPayout(created);
+            }}
+          />
+
+          {selectedPayout && (
+            <Card className="p-5">
+              <CardHeader
+                title="Detail pengajuan pencairan"
+                description={`ID: ${selectedPayout.id}`}
+                action={
+                  <div className="flex items-center gap-2">
+                    <StatusBadge value={selectedPayout.status} map={payoutStatusMeta} />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedPayout(null)}
+                      aria-label="Tutup detail pencairan"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                }
+              />
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2 rounded-control border border-line bg-canvas p-4">
+                  <SummaryRow label="Nominal">
+                    <Price value={selectedPayout.amount} />
+                  </SummaryRow>
+                  <SummaryRow label="Biaya">
+                    <Price value={selectedPayout.fee} />
+                  </SummaryRow>
+                  <SummaryRow label="Diterima">
+                    <Price value={selectedPayout.net} />
+                  </SummaryRow>
+                  <SummaryRow label="Diajukan">
+                    {formatDate(selectedPayout.requestedAt, { dateStyle: "medium" })}
+                  </SummaryRow>
+                  {selectedPayout.paidAt && (
+                    <SummaryRow label="Dibayarkan">
+                      {formatDate(selectedPayout.paidAt, { dateStyle: "medium" })}
+                    </SummaryRow>
+                  )}
+                </div>
+                <div className="space-y-2 rounded-control border border-line bg-canvas p-4">
+                  <SummaryRow label="Bank">{selectedPayout.bankName || "-"}</SummaryRow>
+                  <SummaryRow label="Nomor rekening" className="font-mono">
+                    {selectedPayout.bankAccountNumber || "-"}
+                  </SummaryRow>
+                  <SummaryRow label="Atas nama">{selectedPayout.accountName || "-"}</SummaryRow>
+                  {selectedPayout.reference && (
+                    <SummaryRow label="Referensi" className="font-mono">
+                      {selectedPayout.reference}
+                    </SummaryRow>
+                  )}
+                </div>
+              </div>
+              {selectedPayout.rejectionReason && (
+                <Alert tone="danger" className="mt-4">
+                  <strong>Alasan penolakan:</strong> {selectedPayout.rejectionReason}
+                </Alert>
+              )}
+            </Card>
+          )}
 
           <Card className="overflow-hidden">
             <div className="p-5">
@@ -177,13 +258,16 @@ export default function OrganizerPayoutsPage({
                       <th className="th">Diterima</th>
                       <th className="th">Status</th>
                       <th className="th">Diajukan</th>
+                      <th className="th text-right">Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
                     {sorted.map((payout) => (
                       <tr key={payout.id} className="table-row">
-                        <td className="td font-mono text-xs">{payout.id}</td>
-                        <td className="td text-sm">{payout.period}</td>
+                        <td className="td font-mono text-xs">{payout.id.slice(0, 8)}…</td>
+                        <td className="td text-sm">
+                          {formatDate(payout.period, { month: "long", year: "numeric" })}
+                        </td>
                         <td className="td">
                           <Price value={payout.amount} />
                         </td>
@@ -198,6 +282,18 @@ export default function OrganizerPayoutsPage({
                         </td>
                         <td className="td text-xs text-muted">
                           {formatDate(payout.requestedAt, { dateStyle: "medium" })}
+                        </td>
+                        <td className="td text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleViewDetail(payout)}
+                            disabled={loadingDetailId === payout.id}
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            {loadingDetailId === payout.id ? "Memuat…" : "Detail"}
+                          </Button>
                         </td>
                       </tr>
                     ))}

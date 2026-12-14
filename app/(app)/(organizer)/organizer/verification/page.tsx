@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, FileText, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { BadgeCheck, Download, FileText, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { useOrganizerProfile } from "@/components/providers/organizer-profile-context";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { getApiErrorMessage } from "@/lib/api";
@@ -10,6 +10,7 @@ import {
   addOrganizerDocument,
   checkOrganizerProfile,
   deleteOrganizerDocument,
+  downloadOrganizerDocument,
   listOrganizerDocuments,
   submitVerification,
   type OrganizerDocumentRecord,
@@ -47,6 +48,8 @@ export default function OrganizerVerificationPage({
   const [localError, setLocalError] = useState("");
   const [deletingId, setDeletingId] = useState("");
   const [deleteError, setDeleteError] = useState("");
+  const [downloadingId, setDownloadingId] = useState("");
+  const [downloadError, setDownloadError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [statusError, setStatusError] = useState("");
@@ -104,9 +107,32 @@ export default function OrganizerVerificationPage({
     }
   }
 
+  async function handleDownloadDocument(document: OrganizerDocumentRecord) {
+    setDownloadingId(document.id);
+    setDownloadError("");
+    try {
+      const blob = await downloadOrganizerDocument(document.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = window.document.createElement("a");
+      anchor.href = url;
+      anchor.download = document.file_name || `${document.doc_type}-${document.id}`;
+      window.document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (dlError) {
+      setDownloadError(
+        getApiErrorMessage(dlError, "Gagal mengunduh dokumen. Pastikan berkas tersedia."),
+      );
+    } finally {
+      setDownloadingId("");
+    }
+  }
+
   async function handleUpload(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    const data = new FormData(formEvent.currentTarget);
+    const form = formEvent.currentTarget;
+    const data = new FormData(form);
     const file = data.get("file");
     const label = String(data.get("type") ?? "Akta Perusahaan");
 
@@ -122,8 +148,9 @@ export default function OrganizerVerificationPage({
     try {
       const document = await addOrganizerDocument({
         doc_type: docTypeByLabel[label] ?? "other",
-        file_name: file.name,
+        file,
       });
+      form.reset();
       setLocalError("");
       setUploadedLocally(true);
       setDocuments((current) => [...(current ?? []), document]);
@@ -227,6 +254,11 @@ export default function OrganizerVerificationPage({
           {deleteError}
         </Alert>
       )}
+      {downloadError && (
+        <Alert tone="danger" className="mb-5">
+          {downloadError}
+        </Alert>
+      )}
       {documentsError && <Alert tone="danger" className="mb-5">{documentsError}</Alert>}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -255,6 +287,16 @@ export default function OrganizerVerificationPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge value="pending" map={documentStatusMeta} />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDownloadDocument(document)}
+                    aria-label={`Unduh ${document.file_name}`}
+                    disabled={downloadingId === document.id}
+                  >
+                    <Download className="h-4 w-4 text-navy-700" />
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
