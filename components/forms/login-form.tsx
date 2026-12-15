@@ -154,7 +154,7 @@ export function LoginForm({ next }: { next?: string }) {
           href="/guest/access"
           className="font-semibold text-navy-900 underline-offset-4 transition hover:text-navy-600 hover:underline"
         >
-          Akses Tiket Saya sebagai tamu
+          Lacak Tiket Saya lewat Email
         </Link>
       </p>
     </div>

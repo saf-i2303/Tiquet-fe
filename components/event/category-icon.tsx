@@ -1,14 +1,14 @@
-import { Mic, Music, Smile, Tent, Volleyball, Wrench } from "lucide-react";
+import { Disc, Mic, Music, Radio, Sparkles, Tent } from "lucide-react";
 import type { ComponentType } from "react";
 import type { EventCategory } from "@/types/event";
 
 const icons: Record<EventCategory, ComponentType<{ className?: string; strokeWidth?: number }>> = {
-  music: Music,
-  conference: Mic,
-  comedy: Smile,
-  workshop: Wrench,
+  konser: Music,
   festival: Tent,
-  sport: Volleyball,
+  "jazz-akustik": Mic,
+  "indie-rock": Radio,
+  "edm-dj": Disc,
+  showcase: Sparkles,
 };
 
 export function CategoryIcon({

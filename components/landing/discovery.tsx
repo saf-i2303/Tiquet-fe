@@ -1,3 +1,5 @@
+"use client";
+
 import {
   Banknote,
   MousePointerClick,
@@ -10,6 +12,7 @@ import {
   Ticket,
   ScanLine,
 } from "lucide-react";
+import { usePreferences } from "@/components/providers/preferences-provider";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
@@ -219,9 +222,9 @@ export function LandingSteps() {
 
 const musicVibes = [
   {
-    title: "Konser Live",
+    title: "Konser",
     subtitle: "Tur artis & panggung utama",
-    href: "/events?category=music",
+    href: "/events?category=konser",
     badge: "Populer",
     image:
       "url('https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=900&q=80'), url('/images/events/neon-nights.jpg')",
@@ -236,26 +239,26 @@ const musicVibes = [
   {
     title: "Jazz & Akustik",
     subtitle: "Intimate session & santai",
-    href: "/events?q=jazz",
+    href: "/events?category=jazz-akustik",
     image: "url('/images/events/jazz-under-stars.jpg')",
   },
   {
-    title: "Indie & Rock Gigs",
+    title: "Indie & Rock",
     subtitle: "Band favorit & crowd enerjik",
-    href: "/events?category=music&q=indie",
+    href: "/events?category=indie-rock",
     image:
       "url('https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=900&q=80'), url('/images/events/neon-nights.jpg')",
   },
   {
     title: "EDM & DJ Night",
     subtitle: "Beat megah & tata cahaya neon",
-    href: "/events?category=music&q=neon",
+    href: "/events?category=edm-dj",
     image: "url('/images/events/neon-nights.jpg')",
   },
   {
     title: "Showcase & Live Band",
     subtitle: "Sesi spesial & konser kolaborasi",
-    href: "/events?category=music",
+    href: "/events?category=showcase",
     image:
       "url('https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=900&q=80'), url('/images/events/soundscape-festival.jpg')",
   },
@@ -263,26 +266,39 @@ const musicVibes = [
 
 // Hover warna emas untuk text-link
 const textLinkClass =
-  "group inline-flex items-center gap-1 text-sm font-semibold text-navy-900 transition hover:text-gold-600";
+  "group inline-flex items-center gap-1 text-sm font-semibold text-navy-900 transition hover:text-gold-600 dark:text-white dark:hover:text-gold-400";
 
 // ─────────────────────────────────────────────────────────────
 // 1. KATEGORI MUSIK & KONSER (Swipeable horizontal strip tanpa ikon)
 // ─────────────────────────────────────────────────────────────
 export function LandingCategories() {
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
+
   return (
-    <section id="kategori" className="scroll-mt-20 bg-white py-12 lg:py-16">
+    <section id="kategori" className="scroll-mt-20 bg-white py-12 dark:bg-navy-950 lg:py-16">
       <SectionContainer spacing="py-0">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h2 className="type-section text-navy-900">
-              Lagi pengen nonton <span className="text-gold-500">apa?</span>
+            <h2 className="type-section text-navy-900 dark:text-white">
+              {isEn ? (
+                <>
+                  What are you in the mood <span className="text-gold-500">to watch?</span>
+                </>
+              ) : (
+                <>
+                  Lagi pengen nonton <span className="text-gold-500">apa?</span>
+                </>
+              )}
             </h2>
             <p className="body-copy mt-1.5 text-muted">
-              Pilih suasana konser &amp; musik favoritmu.
+              {isEn
+                ? "Pick your favorite concert & live music vibe."
+                : "Pilih suasana konser & musik favoritmu."}
             </p>
           </div>
           <Link href="/events" className={textLinkClass}>
-            Semua event musik{" "}
+            {isEn ? "All music events" : "Semua event musik"}{" "}
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>
@@ -297,23 +313,36 @@ export function LandingCategories() {
 // 2. EVENT PILIHAN (Badge gold + hover gold)
 // ─────────────────────────────────────────────────────────────
 export function LandingFeatured({ events }: { events: EventWithStats[] }) {
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
+
   return (
     <section
       id="event"
-      className="scroll-mt-20 border-t border-line/60 bg-white py-12 lg:py-16"
+      className="scroll-mt-20 border-t border-line/60 bg-white py-12 dark:bg-navy-950 lg:py-16"
     >
       <SectionContainer spacing="py-0">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h2 className="type-section text-navy-900">
-              Event <span className="text-gold-500">Mendatang</span>
+            <h2 className="type-section text-navy-900 dark:text-white">
+              {isEn ? (
+                <>
+                  Upcoming <span className="text-gold-500">Events</span>
+                </>
+              ) : (
+                <>
+                  Event <span className="text-gold-500">Mendatang</span>
+                </>
+              )}
             </h2>
             <p className="body-copy mt-1.5 text-muted">
-              Jadwal konser dan pertunjukan terbaru yang siap kamu pesan sekarang.
+              {isEn
+                ? "Latest concerts and live music shows ready to book now."
+                : "Jadwal konser dan pertunjukan terbaru yang siap kamu pesan sekarang."}
             </p>
           </div>
           <Link href="/events" className={textLinkClass}>
-            Lihat semua{" "}
+            {isEn ? "View all" : "Lihat semua"}{" "}
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>
@@ -325,8 +354,8 @@ export function LandingFeatured({ events }: { events: EventWithStats[] }) {
         </div>
 
         <div className="mt-10 flex justify-center">
-          <ButtonLink href="/events" size="lg" className="shadow-md">
-            Jelajahi semua event{" "}
+          <ButtonLink href="/events" size="lg" className="shadow-md dark:bg-gold-500 dark:text-navy-950 dark:hover:bg-gold-400">
+            {isEn ? "Explore all events" : "Jelajahi semua event"}{" "}
             <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
           </ButtonLink>
         </div>

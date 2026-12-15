@@ -96,7 +96,9 @@ export const NavBody = ({ children, className, visible }: NavBodyProps) => {
       }}
       className={cn(
         "relative z-[60] mx-auto hidden w-full max-w-6xl flex-row items-center justify-between self-start rounded-full px-5 py-2.5 lg:flex",
-        visible ? "bg-white/90" : "bg-white/85 border-b border-line rounded-none max-w-full px-8",
+        visible
+          ? "bg-white/90 dark:bg-navy-900/90 dark:ring-1 dark:ring-white/10"
+          : "bg-white/85 dark:bg-navy-950/90 border-b border-line rounded-none max-w-full px-8",
         className,
       )}
     >
@@ -133,8 +135,8 @@ export const NavItems = ({
             className={cn(
               "relative rounded-full px-3.5 py-1.5 transition-colors",
               isCurrent
-                ? "font-semibold text-navy-900"
-                : "text-navy-700 hover:text-navy-900",
+                ? "font-semibold text-navy-900 dark:text-white"
+                : "text-navy-700 hover:text-navy-900 dark:text-white/75 dark:hover:text-white",
             )}
           >
             {(hovered === idx || isCurrent) && (
@@ -142,7 +144,7 @@ export const NavItems = ({
                 layoutId="tiquet-nav-pill"
                 className={cn(
                   "absolute inset-0 h-full w-full rounded-full",
-                  isCurrent ? "bg-navy-900/6" : "bg-canvas",
+                  isCurrent ? "bg-navy-900/6 dark:bg-white/12" : "bg-canvas dark:bg-white/8",
                 )}
                 transition={{ type: "spring", stiffness: 350, damping: 32 }}
               />

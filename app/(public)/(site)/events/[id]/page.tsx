@@ -9,10 +9,14 @@ import {
   Check,
   Clock,
   MapPin,
+  ShieldCheck,
   Star,
   Ticket,
 } from "lucide-react";
 import { CategoryIcon } from "@/components/event/category-icon";
+import { EventDetailTabs } from "@/components/event/event-detail-tabs";
+import { EventReviewsSection } from "@/components/event/event-reviews-section";
+import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { BenefitList } from "@/components/ui/benefit-list";
@@ -43,8 +47,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
   const event = await getEventById(id);
   if (!event) notFound();
 
-  const meta = categoryMeta[event.category];
+  const meta = categoryMeta[event.category] ?? categoryMeta.konser;
   const soldRatio = percent(event.totalSold, event.totalQuota);
+  const hasReviews = (event.reviewCount ?? 0) > 0;
 
   return (
     <main className="page-container py-6">
@@ -93,7 +98,10 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
             </h1>
             <p className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-white/80">
               <span className="flex items-center gap-1.5">
-                <Star className="h-3.5 w-3.5 fill-gold-400 text-gold-400" /> {event.rating}
+                <Star className="h-3.5 w-3.5 fill-gold-400 text-gold-400" />
+                {hasReviews
+                  ? `${event.rating.toFixed(1)} (${event.reviewCount} ulasan)`
+                  : "Belum ada ulasan"}
               </span>
               <span className="flex items-center gap-1.5">
                 <Building2 className="h-3.5 w-3.5" /> {event.organizerName}
@@ -107,10 +115,13 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
         </div>
       </section>
 
+      <EventDetailTabs />
+
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
-          <Card className="p-5">
-            <CardHeader title="Tentang event" />
+          <div id="deskripsi" className="scroll-mt-36">
+            <Card className="p-5">
+              <CardHeader title="Tentang event" />
             <p className="body-copy mt-3 text-navy-800">{event.description}</p>
 
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -140,16 +151,27 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
               </div>
             </div>
           </Card>
+          </div>
 
-          <Card className="p-5">
-            <CardHeader
-              title="Kategori tiket"
-              action={
-                <Badge tone={soldRatio >= 85 ? "amber" : "green"}>
-                  {soldRatio >= 85 ? "Hampir habis" : "Tersedia"}
-                </Badge>
-              }
-            />
+          <div id="tiket" className="scroll-mt-36">
+            <Card className="p-5">
+              <CardHeader
+                title="Kategori tiket"
+                action={
+                  <Badge tone={soldRatio >= 85 ? "amber" : "green"}>
+                    {soldRatio >= 85 ? "Hampir habis" : "Tersedia"}
+                  </Badge>
+                }
+              />
+
+              <Venue3DTrigger
+                eventId={event.id}
+                eventTitle={event.title}
+                category={event.category}
+                ticketTypes={event.ticketTypes}
+                mode="banner"
+                className="mt-4"
+              />
 
             <div className="mt-4 space-y-3">
               {event.ticketTypes.map((ticket) => {
@@ -171,6 +193,18 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                         </div>
                       </div>
                     </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                      {ticket.salesStart && ticket.salesEnd && (
+                        <span>
+                          Periode jual: {formatDate(ticket.salesStart, { day: "numeric", month: "short", year: "numeric" })}
+                          {" – "}
+                          {formatDate(ticket.salesEnd, { day: "numeric", month: "short", year: "numeric" })}
+                        </span>
+                      )}
+                      {ticket.maxPerOrder > 0 && (
+                        <span>Maks. {ticket.maxPerOrder} tiket / transaksi</span>
+                      )}
+                    </div>
                     <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-navy-800">
                       {ticket.benefits.map((benefit) => (
                         <li key={benefit} className="flex items-center gap-1">
@@ -183,6 +217,48 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
               })}
             </div>
           </Card>
+          </div>
+
+          <div id="syarat-ketentuan" className="scroll-mt-36">
+            <Card className="p-5">
+              <CardHeader
+                title={
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-gold-600" aria-hidden="true" />
+                    Ketentuan &amp; Kebijakan Tiket
+                  </span>
+                }
+              />
+            <ul className="mt-3 space-y-2 text-sm text-navy-800">
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" />
+                <span>
+                  <strong>E-ticket instan:</strong> 1 QR Code berlaku untuk 1 orang dan hanya dapat
+                  di-scan 1 kali di gate masuk venue.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" />
+                <span>
+                  <strong>Kebijakan refund:</strong> pengembalian dana berlaku penuh (100% nominal
+                  pesanan) melalui pengajuan refund dan persetujuan admin, serta{" "}
+                  <strong>tidak dapat diajukan setelah tiket di-check-in</strong>.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" />
+                <span>
+                  <strong>Akses masuk:</strong> hadir sebelum jam mulai sesuai informasi open gate
+                  pada kategori tiket dan ikuti ketentuan keamanan penyelenggara.
+                </span>
+              </li>
+            </ul>
+          </Card>
+          </div>
+
+          <div id="ulasan" className="scroll-mt-36">
+            <EventReviewsSection eventId={event.id} />
+          </div>
         </div>
 
         <aside className="space-y-6 lg:sticky lg:top-24 lg:h-fit">
@@ -201,6 +277,13 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
             <ButtonLink href={`/events/${event.id}/tickets`} className="mt-4 w-full">
               Pilih Tiket <ArrowRight className="h-4 w-4" />
             </ButtonLink>
+            <Venue3DTrigger
+              eventId={event.id}
+              eventTitle={event.title}
+              category={event.category}
+              ticketTypes={event.ticketTypes}
+              className="mt-2.5 w-full justify-center"
+            />
             <BenefitList
               items={[
                 "Tiket resmi & e-ticket instan",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowRight, Search, Sparkles } from "lucide-react";
+import { usePreferences } from "@/components/providers/preferences-provider";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Marquee } from "@/components/ui/marquee";
 import { categoryMeta } from "@/lib/constants";
@@ -93,7 +94,9 @@ function InteractiveLetters({
 
 export function LandingHero() {
   const router = useRouter();
+  const { locale } = usePreferences();
   const [query, setQuery] = useState("");
+  const isEn = locale === "en";
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,8 +186,9 @@ export function LandingHero() {
           transition={{ duration: 0.5, delay: 0.14 }}
           className="body-copy-lg mt-6 max-w-xl text-white/85 drop-shadow-xs"
         >
-          Konser, festival, konferensi, hingga workshop dalam satu platform.
-          Checkout cepat, e-ticket resmi langsung terbit.
+          {isEn
+            ? "Concerts, music festivals, jazz sessions, and live gigs in one platform. Fast checkout, instant official e-tickets."
+            : "Konser, festival musik, jazz, hingga live gigs dalam satu platform. Checkout cepat, e-ticket resmi langsung terbit."}
         </motion.p>
 
         {/* Interactive Search Bar */}
@@ -196,28 +200,34 @@ export function LandingHero() {
         >
           <form
             onSubmit={handleSearch}
-            className="flex items-center gap-2 rounded-full border border-white/25 bg-white/95 p-1.5 pl-4 shadow-2xl shadow-navy-950/50 backdrop-blur-md transition duration-200 hover:scale-[1.01] focus-within:border-gold-400 focus-within:ring-4 focus-within:ring-gold-400/20"
+            className="flex items-center gap-2 rounded-full border border-white/25 bg-white/95 p-1.5 pl-4 shadow-2xl shadow-navy-950/50 backdrop-blur-md transition duration-200 hover:scale-[1.01] focus-within:border-gold-400 focus-within:ring-4 focus-within:ring-gold-400/20 dark:bg-navy-900/95"
           >
             <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari konser, festival, artis, atau kota..."
-              aria-label="Cari event"
-              className="w-full bg-transparent text-sm text-navy-900 outline-none placeholder:text-muted"
+              placeholder={
+                isEn
+                  ? "Search concerts, festivals, artists, or cities..."
+                  : "Cari konser, festival, artis, atau kota..."
+              }
+              aria-label={isEn ? "Search events" : "Cari event"}
+              className="w-full bg-transparent text-sm text-navy-900 outline-none placeholder:text-muted dark:text-white"
             />
             <button
               type="submit"
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold-500 hover:text-navy-950"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-navy-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-gold-500 hover:text-navy-950 dark:bg-gold-500 dark:text-navy-950 dark:hover:bg-gold-400"
             >
-              Jelajahi <ArrowRight className="h-4 w-4" />
+              {isEn ? "Explore" : "Jelajahi"} <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
           {/* Quick Category Chips */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <span className="mr-1 text-xs font-medium text-white/65">Populer:</span>
+            <span className="mr-1 text-xs font-medium text-white/65">
+              {isEn ? "Popular:" : "Populer:"}
+            </span>
             {QUICK_CATEGORIES.map((cat) => (
               <Link
                 key={cat}
@@ -232,14 +242,15 @@ export function LandingHero() {
 
         {/* Secondary CTA for EO */}
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2 text-sm text-white/75">
-          <span>Punya event?</span>
+          <span>{isEn ? "Hosting an event?" : "Punya event?"}</span>
           <ButtonLink
             href="/register"
             variant="ghost"
             size="sm"
             className="h-auto p-0 font-semibold text-gold-300 hover:bg-transparent hover:text-gold-400"
           >
-            Jual tiket eventmu di sini <ArrowRight className="ml-1 h-3.5 w-3.5" />
+            {isEn ? "Sell your tickets here" : "Jual tiket eventmu di sini"}{" "}
+            <ArrowRight className="ml-1 h-3.5 w-3.5" />
           </ButtonLink>
         </div>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -8,9 +8,12 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Loader2,
   Mail,
   QrCode,
   RefreshCw,
+  ShieldCheck,
+  X,
   XCircle,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -28,12 +31,14 @@ import { orderStatusMeta } from "@/lib/constants";
 import { formatDateTime } from "@/lib/utils";
 import {
   cancelGuestOrder,
+  getGuestCheckoutEmail,
   getGuestCheckoutToken,
   getGuestOrder,
   getGuestOrderPayment,
   getGuestOrderTickets,
   getGuestSessionToken,
   payGuestOrder,
+  requestGuestVerification,
   type GuestOrder,
   type GuestPaymentResponse,
   type GuestTicket,
@@ -44,6 +49,7 @@ const SNAP_SCRIPT_URL =
   process.env.NEXT_PUBLIC_MIDTRANS_ENV === "production"
     ? "https://app.midtrans.com/snap/snap.js"
     : "https://app.sandbox.midtrans.com/snap/snap.js";
+const SNAP_EMBED_ID = "tiquet-guest-snap-embed";
 
 function loadMidtransSnap(clientKey: string): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("Browser only"));
@@ -78,21 +84,34 @@ export default function GuestCheckoutPage({
   const { orderId } = use(params);
   const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
+  const [guestEmail, setGuestEmail] = useState<string | null>(null);
   const [order, setOrder] = useState<GuestOrder | null>(null);
   const [payment, setPayment] = useState<GuestPaymentResponse | null>(null);
   const [tickets, setTickets] = useState<GuestTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const [snapModalOpen, setSnapModalOpen] = useState(false);
+  const [pendingSnapToken, setPendingSnapToken] = useState<string | null>(null);
+  const [polling, setPolling] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [statusNotice, setStatusNotice] = useState("");
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    setPolling(false);
+  }, []);
 
   const fetchOrderState = useCallback(
-    async (activeToken: string) => {
-      const nextOrder = await getGuestOrder(orderId, activeToken);
-      setOrder(nextOrder);
-
+    async (activeToken: string): Promise<GuestOrder> => {
+      // Check payment status first so backend can reconcile pending payments with Midtrans.
       try {
         const nextPayment = await getGuestOrderPayment(orderId, activeToken);
         setPayment(nextPayment);
@@ -102,6 +121,9 @@ export default function GuestCheckoutPage({
         }
         setPayment(null);
       }
+
+      const nextOrder = await getGuestOrder(orderId, activeToken);
+      setOrder(nextOrder);
 
       // E-tickets require a verified guest email session token.
       const verifiedSessionToken = getGuestSessionToken();
@@ -113,8 +135,40 @@ export default function GuestCheckoutPage({
           setTickets([]);
         }
       }
+
+      if (nextOrder.status !== "pending") {
+        stopPolling();
+        setStatusNotice("");
+      }
+
+      return nextOrder;
     },
-    [orderId],
+    [orderId, stopPolling],
+  );
+
+  const startAutoPolling = useCallback(
+    (activeToken: string) => {
+      stopPolling();
+      setPolling(true);
+      let attempts = 0;
+      const runCheck = async () => {
+        attempts += 1;
+        try {
+          const latest = await fetchOrderState(activeToken);
+          if (latest.status !== "pending" || attempts >= 15) {
+            stopPolling();
+          }
+        } catch {
+          if (attempts >= 15) stopPolling();
+        }
+      };
+
+      void runCheck();
+      pollTimerRef.current = setInterval(() => {
+        void runCheck();
+      }, 2500);
+    },
+    [fetchOrderState, stopPolling],
   );
 
   useEffect(() => {
@@ -124,6 +178,7 @@ export default function GuestCheckoutPage({
       if (!active) return;
       const checkoutToken = getGuestCheckoutToken(orderId) ?? getGuestSessionToken();
       setToken(checkoutToken);
+      setGuestEmail(getGuestCheckoutEmail(orderId));
       if (!checkoutToken) {
         setLoading(false);
         return;
@@ -142,8 +197,47 @@ export default function GuestCheckoutPage({
 
     return () => {
       active = false;
+      stopPolling();
     };
-  }, [fetchOrderState, orderId]);
+  }, [fetchOrderState, orderId, stopPolling]);
+
+  // Mount Midtrans Snap embed inside our Tiquet-styled modal when opened.
+  useEffect(() => {
+    if (!snapModalOpen || !pendingSnapToken || !token) return;
+    if (typeof window === "undefined" || !window.snap?.embed) return;
+
+    const container = document.getElementById(SNAP_EMBED_ID);
+    if (!container) return;
+    container.innerHTML = "";
+
+    window.snap.embed(pendingSnapToken, {
+      embedId: SNAP_EMBED_ID,
+      language: "id",
+      onSuccess: () => {
+        setSnapModalOpen(false);
+        setPendingSnapToken(null);
+        setStatusNotice("Pembayaran berhasil dikirim. Sedang mengonfirmasi dan menerbitkan E-Ticket…");
+        startAutoPolling(token);
+      },
+      onPending: () => {
+        setSnapModalOpen(false);
+        setPendingSnapToken(null);
+        setStatusNotice("Pembayaran tercatat menunggu penyelesaian. Kami memantau statusnya otomatis…");
+        startAutoPolling(token);
+      },
+      onError: () => {
+        setSnapModalOpen(false);
+        setPendingSnapToken(null);
+        setErrorMsg("Pembayaran gagal diproses oleh Midtrans. Kamu bisa mencoba lagi.");
+        void fetchOrderState(token);
+      },
+      onClose: () => {
+        setSnapModalOpen(false);
+        setPendingSnapToken(null);
+        void fetchOrderState(token);
+      },
+    });
+  }, [fetchOrderState, pendingSnapToken, snapModalOpen, startAutoPolling, token]);
 
   async function handleRefresh() {
     if (!token || refreshing) return;
@@ -170,22 +264,29 @@ export default function GuestCheckoutPage({
 
       if (payData.snap_token && MIDTRANS_CLIENT_KEY) {
         await loadMidtransSnap(MIDTRANS_CLIENT_KEY);
+        if (window.snap?.embed) {
+          setPendingSnapToken(payData.snap_token);
+          setSnapModalOpen(true);
+          setPaying(false);
+          return;
+        }
         if (window.snap) {
           window.snap.pay(payData.snap_token, {
+            language: "id",
             onSuccess: () => {
-              setStatusNotice("Pembayaran dikirim. Memeriksa konfirmasi dari server…");
-              void fetchOrderState(token);
+              setStatusNotice("Pembayaran berhasil dikirim. Sedang mengonfirmasi dan menerbitkan E-Ticket…");
+              startAutoPolling(token);
             },
             onPending: () => {
-              setStatusNotice("Pembayaran menunggu penyelesaian. Klik perbarui status setelah selesai.");
-              void fetchOrderState(token);
+              setStatusNotice("Pembayaran tercatat menunggu penyelesaian. Kami memantau statusnya otomatis…");
+              startAutoPolling(token);
             },
             onError: () => {
               setErrorMsg("Pembayaran gagal diproses oleh Midtrans. Kamu bisa mencoba lagi.");
               void fetchOrderState(token);
             },
             onClose: () => {
-              setStatusNotice("Jendela pembayaran ditutup. Pesanan masih menunggu pembayaran.");
+              setStatusNotice("Jendela pembayaran ditutup. Memeriksa status pembayaran…");
               void fetchOrderState(token);
             },
           });
@@ -197,8 +298,9 @@ export default function GuestCheckoutPage({
       if (payData.redirect_url) {
         window.open(payData.redirect_url, "_blank", "noopener,noreferrer");
         setStatusNotice(
-          "Halaman pembayaran dibuka di tab baru. Klik 'Perbarui status' setelah selesai membayar.",
+          "Halaman pembayaran dibuka di tab baru. Status akan diperbarui otomatis setelah selesai membayar.",
         );
+        startAutoPolling(token);
       } else {
         setErrorMsg(
           "Midtrans client key belum dikonfigurasi dan redirect_url tidak tersedia. Set NEXT_PUBLIC_MIDTRANS_CLIENT_KEY lalu restart aplikasi.",
@@ -211,6 +313,21 @@ export default function GuestCheckoutPage({
     }
   }
 
+  async function handleResendEmailLink() {
+    if (!guestEmail || resendingEmail) return;
+    setResendingEmail(true);
+    setErrorMsg("");
+    setResendSuccess(false);
+    try {
+      await requestGuestVerification(guestEmail);
+      setResendSuccess(true);
+    } catch (err) {
+      setErrorMsg(getApiErrorMessage(err, "Gagal mengirim ulang tautan akses E-Ticket."));
+    } finally {
+      setResendingEmail(false);
+    }
+  }
+
   async function handleCancel() {
     if (!token || cancelling) return;
     if (!window.confirm("Batalkan pesanan ini dan lepaskan reservasi tiket?")) return;
@@ -219,6 +336,7 @@ export default function GuestCheckoutPage({
     try {
       const cancelled = await cancelGuestOrder(orderId, token);
       setOrder(cancelled);
+      stopPolling();
       setStatusNotice("Pesanan berhasil dibatalkan.");
     } catch (err) {
       setErrorMsg(getApiErrorMessage(err, "Gagal membatalkan pesanan."));
@@ -230,7 +348,7 @@ export default function GuestCheckoutPage({
   if (loading) {
     return (
       <main className="page-container py-8">
-        <Alert tone="info">Memuat detail pesanan tamu…</Alert>
+        <Alert tone="info">Memuat detail pesanan…</Alert>
       </main>
     );
   }
@@ -240,9 +358,9 @@ export default function GuestCheckoutPage({
       <main className="page-container py-8">
         <BackLink href="/events" label="Kembali ke katalog event" />
         <PageHeader
-          kicker="Checkout Tamu"
+          kicker="Pembayaran Pesanan"
           title="Sesi pesanan tidak ditemukan"
-          subtitle="Token checkout berlaku sementara di tab browser ini. Gunakan menu Tiket Saya untuk mengakses pesanan lewat email."
+          subtitle="Sesi pembayaran ini hanya berlaku sementara di tab browser. Gunakan menu Tiket Saya untuk mengakses pesanan lewat email."
           className="mt-4"
         />
         {errorMsg && (
@@ -252,7 +370,7 @@ export default function GuestCheckoutPage({
         )}
         <div className="flex flex-wrap gap-3">
           <ButtonLink href="/guest/tickets">
-            <Mail className="h-4 w-4" /> Buka Tiket Saya (Tamu)
+            <Mail className="h-4 w-4" /> Buka Tiket Saya
           </ButtonLink>
           <ButtonLink href="/events" variant="outline">
             Cari Event Lainnya
@@ -272,7 +390,7 @@ export default function GuestCheckoutPage({
       <BackLink href={`/events/${order.event_id}`} label="Kembali ke detail event" />
 
       <PageHeader
-        kicker="Checkout Tamu"
+        kicker="Pembayaran Pesanan"
         title={order.event_title}
         subtitle={`Order #${order.id.slice(0, 8)}`}
         className="mt-4"
@@ -285,27 +403,87 @@ export default function GuestCheckoutPage({
       )}
       {statusNotice && (
         <Alert tone="info" className="mb-5">
-          {statusNotice}
-        </Alert>
-      )}
-      {isPaid && (
-        <Alert tone="success" className="mb-5">
-          <div className="flex items-start gap-2">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <p className="font-semibold">Pembayaran terkonfirmasi!</p>
-              <p className="text-xs">
-                E-ticket telah diterbitkan dan tautan akses dikirim ke email kamu. Kamu juga bisa
-                membukanya lewat menu{" "}
-                <Link href="/guest/tickets" className="font-semibold underline">
-                  Tiket Saya
-                </Link>
-                .
-              </p>
-            </div>
+          <div className="flex items-center gap-2">
+            {polling && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}
+            <span>{statusNotice}</span>
           </div>
         </Alert>
       )}
+
+      {isPaid && (
+        <Card className="mb-6 overflow-hidden border-emerald-500/30 bg-emerald-50/70 p-5 dark:bg-emerald-950/25">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-navy-900">
+                  Pembayaran Berhasil &amp; E-Ticket Sudah Terbit!
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  {tickets.length > 0
+                    ? "QR Code e-ticket kamu sudah siap digunakan di bawah ini dan tersimpan di menu Tiket Saya."
+                    : guestEmail
+                      ? `Tautan satu-klik untuk membuka QR Code E-Ticket sudah dikirim otomatis ke ${guestEmail}.`
+                      : "Tautan satu-klik untuk membuka QR Code E-Ticket sudah dikirim otomatis ke email pemesan."}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-control border border-emerald-500/25 bg-surface p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                1. Pembayaran
+              </div>
+              <div className="mt-0.5 text-sm font-semibold text-navy-900">Terkonfirmasi ✓</div>
+            </div>
+            <div className="rounded-control border border-emerald-500/25 bg-surface p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+                2. E-Ticket &amp; QR
+              </div>
+              <div className="mt-0.5 text-sm font-semibold text-navy-900">Sudah Diterbitkan ✓</div>
+            </div>
+            <div className="rounded-control border border-gold-500/35 bg-surface p-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-gold-600 dark:text-gold-400">
+                3. Langkah Berikutnya
+              </div>
+              <div className="mt-0.5 text-sm font-semibold text-navy-900">
+                {tickets.length > 0
+                  ? "Siap Scan di Gate"
+                  : "Klik Tombol di Email → Tiket Saya"}
+              </div>
+            </div>
+          </div>
+
+          {tickets.length === 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              <ButtonLink href="/guest/tickets" size="sm">
+                <QrCode className="h-4 w-4" /> Buka Tiket Saya
+              </ButtonLink>
+              {guestEmail && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={resendingEmail}
+                  onClick={() => void handleResendEmailLink()}
+                >
+                  <Mail className="h-4 w-4" />
+                  {resendingEmail ? "Mengirim ulang…" : "Kirim Ulang Tautan ke Email"}
+                </Button>
+              )}
+              {resendSuccess && (
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                  Tautan baru dikirim ke {guestEmail}!
+                </span>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+
       {isExpired && (
         <Alert tone="warning" className="mb-5">
           Batas waktu pembayaran telah berakhir. Reservasi tiket dilepaskan; silakan buat pesanan
@@ -351,6 +529,14 @@ export default function GuestCheckoutPage({
                     <QrCode className="h-4 w-4 text-navy-700" /> E-Ticket &amp; QR Code
                   </span>
                 }
+                action={
+                  <Link
+                    href="/guest/tickets"
+                    className="text-xs font-semibold text-navy-800 underline hover:text-gold-600"
+                  >
+                    Lihat di Tiket Saya
+                  </Link>
+                }
               />
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {tickets.map((ticket) => (
@@ -359,12 +545,15 @@ export default function GuestCheckoutPage({
                     className="flex flex-col items-center rounded-control border border-line bg-canvas p-4 text-center"
                   >
                     <div className="text-sm font-semibold text-navy-900">{ticket.ticket_name}</div>
-                    <div className="mt-1 text-xs text-muted">{ticket.code}</div>
+                    <div className="mt-1 font-mono text-xs text-muted">{ticket.code}</div>
                     {ticket.qr_payload && (
                       <div className="mt-3 rounded-control bg-white p-3 shadow-xs">
                         <QRCodeSVG value={ticket.qr_payload} size={160} />
                       </div>
                     )}
+                    <p className="mt-2.5 text-[11px] text-muted">
+                      Tunjukkan QR Code ini ke petugas gate saat masuk venue.
+                    </p>
                   </div>
                 ))}
               </div>
@@ -417,7 +606,7 @@ export default function GuestCheckoutPage({
                     className="w-full"
                   >
                     <CreditCard className="h-4 w-4" />
-                    {paying ? "Membuka Midtrans…" : "Bayar Sekarang"}
+                    {paying ? "Membuka Pembayaran…" : "Bayar Sekarang"}
                   </Button>
                   <Button
                     type="button"
@@ -426,7 +615,7 @@ export default function GuestCheckoutPage({
                     disabled={refreshing}
                     className="w-full"
                   >
-                    <RefreshCw className="h-4 w-4" />
+                    <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
                     {refreshing ? "Memeriksa…" : "Perbarui Status"}
                   </Button>
                   <Button
@@ -462,6 +651,42 @@ export default function GuestCheckoutPage({
           </Card>
         </aside>
       </div>
+
+      {/* Tiquet-branded Payment Modal framing Midtrans Snap Embed */}
+      {snapModalOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pembayaran Tiquet"
+        >
+          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-gold-400/25 bg-[#0b132b] shadow-2xl">
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 text-white">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-400">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Pembayaran Aman Tiquet
+                </div>
+                <div className="truncate text-sm font-bold">{order.event_title}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSnapModalOpen(false);
+                  setPendingSnapToken(null);
+                  if (token) void fetchOrderState(token);
+                }}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+                aria-label="Tutup jendela pembayaran"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto bg-white">
+              <div id={SNAP_EMBED_ID} className="min-h-[520px] w-full" />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

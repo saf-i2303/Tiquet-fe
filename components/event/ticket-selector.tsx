@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, LogIn, ShieldCheck, Ticket, UserRound } from "lucide-react";
+import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -12,27 +13,33 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Price } from "@/components/ui/price";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { ApiError, getApiErrorMessage, getUserFromStorage } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import {
   clearGuestIdempotencyKey,
   clearTicketSelectionDraft,
   createGuestOrder,
   getOrCreateGuestIdempotencyKey,
   loadTicketSelectionDraft,
+  saveGuestCheckoutEmail,
   saveGuestCheckoutToken,
   saveTicketSelectionDraft,
 } from "@/services/guestServices";
 import { createOrder } from "@/services/order.service";
-import type { TicketType } from "@/types/event";
+import type { EventCategory, TicketType } from "@/types/event";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function TicketSelector({
   eventId,
+  eventTitle = "Event",
+  eventCategory = "konser",
   ticketTypes,
   defaultPhone,
   error,
 }: {
   eventId: string;
+  eventTitle?: string;
+  eventCategory?: EventCategory;
   ticketTypes: TicketType[];
   defaultPhone?: string;
   error?: string;
@@ -40,6 +47,7 @@ export function TicketSelector({
   const router = useRouter();
   const { user } = useAuth();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState(false);
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
@@ -164,6 +172,7 @@ export function TicketSelector({
     try {
       const result = await createGuestOrder(payload, idempotencyKey);
       saveGuestCheckoutToken(result.order.id, result.checkout_token);
+      saveGuestCheckoutEmail(result.order.id, payload.email);
       clearGuestIdempotencyKey(payload);
       clearTicketSelectionDraft(eventId);
       router.push(`/guest/checkout/${result.order.id}`);
@@ -173,10 +182,25 @@ export function TicketSelector({
           "Checkout tamu belum diaktifkan pada server (konfigurasi email/secret tamu belum diisi). Silakan masuk dengan akun untuk melanjutkan.",
         );
       } else {
-        setSubmitError(getApiErrorMessage(err, "Gagal membuat pesanan tamu. Silakan coba lagi."));
+        setSubmitError(getApiErrorMessage(err, "Gagal membuat pesanan. Silakan coba lagi."));
       }
       setSubmitting(false);
     }
+  }
+
+  function handleSelectFromStageMap(ticketId: string) {
+    setActiveTicketId(ticketId);
+    const ticket = ticketTypes.find((item) => item.id === ticketId);
+    if (!ticket) return;
+    const remaining = Math.max(0, ticket.quota - ticket.sold);
+    const max = Math.min(remaining, ticket.maxPerOrder);
+    if (max <= 0) return;
+    const currentQty = quantities[ticketId] ?? 0;
+    if (currentQty === 0) {
+      updateQuantity(ticketId, 1);
+    }
+    const cardEl = document.getElementById(`ticket-card-${ticketId}`);
+    cardEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   const loginNextHref = `/login?next=${encodeURIComponent(`/events/${eventId}/tickets`)}`;
@@ -194,14 +218,33 @@ export function TicketSelector({
           </Alert>
         )}
 
+        <Venue3DTrigger
+          eventId={eventId}
+          eventTitle={eventTitle}
+          category={eventCategory}
+          ticketTypes={ticketTypes}
+          onSelectTicket={handleSelectFromStageMap}
+          mode="banner"
+        />
+
         {ticketTypes.map((ticket) => {
           const remaining = Math.max(0, ticket.quota - ticket.sold);
           const max = Math.min(remaining, ticket.maxPerOrder);
           const value = quantities[ticket.id] ?? 0;
           const soldOut = remaining <= 0;
+          const isHighlighted = activeTicketId === ticket.id || value > 0;
 
           return (
-            <div key={ticket.id} className="card p-5">
+            <div
+              key={ticket.id}
+              id={`ticket-card-${ticket.id}`}
+              onMouseEnter={() => setActiveTicketId(ticket.id)}
+              onMouseLeave={() => setActiveTicketId(null)}
+              className={cn(
+                "card p-5 transition-all duration-200",
+                isHighlighted && "border-gold-400 ring-2 ring-gold-400/25",
+              )}
+            >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +339,7 @@ export function TicketSelector({
           <div className="mt-5 space-y-3 rounded-control border border-line bg-canvas p-3.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wide text-navy-900">
-                Data pembeli tamu
+                Data pembeli
               </span>
               <button
                 type="button"
@@ -373,7 +416,7 @@ export function TicketSelector({
         ) : guestMode ? (
           <div className="mt-5 space-y-2">
             <Button type="submit" disabled={count === 0 || submitting} className="w-full">
-              {submitting ? "Membuat pesanan…" : "Lanjut Bayar sebagai Tamu"}{" "}
+              {submitting ? "Membuat pesanan…" : "Lanjut ke Pembayaran"}{" "}
               <ArrowRight className="h-4 w-4" />
             </Button>
             <ButtonLink

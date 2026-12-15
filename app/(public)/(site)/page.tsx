@@ -32,7 +32,7 @@ export default async function HomePage() {
   const featured = await getFeaturedEvents(3);
 
   return (
-    <main className="relative bg-white">
+    <main className="relative bg-white dark:bg-navy-950">
       <PageSpotlight />
       <LandingTrustStrip />
       <LandingHero />

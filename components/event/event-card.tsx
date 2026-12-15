@@ -16,10 +16,11 @@ export function EventCard({
   tilt?: string;
   className?: string;
 }) {
-  const meta = categoryMeta[event.category];
+  const meta = categoryMeta[event.category] ?? categoryMeta.konser;
   const soldRatio = percent(event.totalSold, event.totalQuota);
   const remaining = Math.max(0, event.totalQuota - event.totalSold);
   const promo = event.promoLabel ?? (soldRatio >= 85 ? "HAMPIR HABIS" : null);
+  const hasReviews = (event.reviewCount ?? 0) > 0;
 
   const dateLabel = event.endDate
     ? `${formatDate(event.date, { day: "numeric", month: "short" })} – ${formatDate(event.endDate, {
@@ -78,10 +79,17 @@ export function EventCard({
           )}
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-navy-950/55 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur-md">
-          <Star aria-hidden="true" className="h-3.5 w-3.5 fill-gold-400 text-gold-400" />
-          {event.rating.toFixed(1)}
-        </span>
+        {hasReviews ? (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/20 bg-navy-950/55 px-2.5 py-0.5 text-xs font-semibold text-white backdrop-blur-md">
+            <Star aria-hidden="true" className="h-3.5 w-3.5 fill-gold-400 text-gold-400" />
+            {event.rating.toFixed(1)}
+            <span className="text-[11px] font-normal text-white/75">({event.reviewCount})</span>
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center rounded-full border border-white/20 bg-navy-950/55 px-2.5 py-0.5 text-[11px] font-medium text-white/85 backdrop-blur-md">
+            Baru
+          </span>
+        )}
       </div>
 
       {/* Bottom content: always visible summary + smooth hover-reveal details */}

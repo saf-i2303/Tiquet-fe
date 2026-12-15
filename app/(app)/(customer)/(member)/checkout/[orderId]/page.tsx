@@ -40,12 +40,24 @@ declare global {
       pay(
         token: string,
         options: {
+          language?: "id" | "en";
           onSuccess?: (result?: MidtransResult) => void;
           onPending?: (result?: MidtransResult) => void;
           onError?: (result?: MidtransError) => void;
           onClose?: () => void;
         },
       ): void;
+      embed?: (
+        token: string,
+        options: {
+          embedId: string;
+          language?: "id" | "en";
+          onSuccess?: (result?: MidtransResult) => void;
+          onPending?: (result?: MidtransResult) => void;
+          onError?: (result?: MidtransError) => void;
+          onClose?: () => void;
+        },
+      ) => void;
     };
   }
 }
@@ -140,6 +152,7 @@ export default function CheckoutPage() {
         }
 
         window.snap.pay(payment.snap_token, {
+          language: "id",
           onSuccess: () => router.push(statusUrl),
           onPending: () => router.push(statusUrl),
           onError: (result) => {

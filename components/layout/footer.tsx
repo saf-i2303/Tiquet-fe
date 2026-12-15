@@ -1,13 +1,16 @@
+"use client";
+
 import Link from "next/link";
 import type { SVGProps } from "react";
 import { Globe, Mail, MapPin, Phone } from "lucide-react";
 import { Logo } from "@/components/layout/brand-logo";
+import { usePreferences } from "@/components/providers/preferences-provider";
 import { siteConfig } from "@/config/site";
 
 const explore = [
   { href: "/events", label: "Semua Event" },
   { href: "/tickets", label: "Tiket Saya" },
-  { href: "/guest/access", label: "Tiket Saya (Tamu)" },
+  { href: "/guest/tickets", label: "Lacak Tiket lewat Email" },
   { href: "/orders", label: "Riwayat Transaksi" },
 ];
 
@@ -105,13 +108,33 @@ const socialIconMap: Record<string, IconComponent> = {
 };
 
 export function SiteFooter() {
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
+  const exploreLinks = isEn
+    ? [
+        { href: "/events", label: "All Events" },
+        { href: "/tickets", label: "My Tickets" },
+        { href: "/guest/tickets", label: "Guest Tickets" },
+        { href: "/orders", label: "Order History" },
+      ]
+    : explore;
+  const organizerLinks = isEn
+    ? [
+        { href: "/register", label: "Become an Organizer" },
+        { href: "/organizer", label: "Organizer Dashboard" },
+        { href: "/organizer/verification", label: "Organizer Verification" },
+      ]
+    : organizer;
+
   return (
-    <footer className="border-t border-line bg-white text-navy-800">
+    <footer className="border-t border-line bg-white text-navy-800 transition-colors dark:border-white/10 dark:bg-navy-950 dark:text-slate-200">
       <div className="page-container grid gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Logo showTagline />
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            {siteConfig.description}
+            {isEn
+              ? "Live music & concert ticketing marketplace — concerts, festivals, jazz, indie, EDM, and showcases from verified organizers."
+              : siteConfig.description}
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             {siteConfig.socials.map((social) => {
@@ -126,7 +149,7 @@ export function SiteFooter() {
                   rel={href.startsWith("http") ? "noreferrer" : undefined}
                   aria-label={social.label}
                   title={social.label}
-                  className="flex size-9 items-center justify-center rounded-control border border-line bg-canvas text-navy-700 transition hover:border-gold-400 hover:bg-gold-100 hover:text-navy-900"
+                  className="flex size-9 items-center justify-center rounded-control border border-line bg-canvas text-navy-700 transition hover:border-gold-400 hover:bg-gold-100 hover:text-navy-900 dark:border-white/15 dark:bg-navy-900 dark:text-slate-300 dark:hover:border-gold-400 dark:hover:bg-navy-800 dark:hover:text-gold-300"
                 >
                   <Icon className="size-4" />
                 </Link>
@@ -135,14 +158,16 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <nav aria-label="Jelajahi">
-          <h3 className="type-label mb-3 text-navy-900">Jelajahi</h3>
+        <nav aria-label={isEn ? "Explore" : "Jelajahi"}>
+          <h3 className="type-label mb-3 text-navy-900 dark:text-white">
+            {isEn ? "Explore" : "Jelajahi"}
+          </h3>
           <ul className="space-y-2 text-sm text-muted">
-            {explore.map((item) => (
+            {exploreLinks.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="transition hover:text-navy-900"
+                  className="transition hover:text-navy-900 dark:hover:text-gold-300"
                 >
                   {item.label}
                 </Link>
@@ -151,14 +176,16 @@ export function SiteFooter() {
           </ul>
         </nav>
 
-        <nav aria-label="Untuk organizer">
-          <h3 className="type-label mb-3 text-navy-900">Untuk Organizer</h3>
+        <nav aria-label={isEn ? "For Organizers" : "Untuk Organizer"}>
+          <h3 className="type-label mb-3 text-navy-900 dark:text-white">
+            {isEn ? "For Organizers" : "Untuk Organizer"}
+          </h3>
           <ul className="space-y-2 text-sm text-muted">
-            {organizer.map((item) => (
+            {organizerLinks.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  className="transition hover:text-navy-900"
+                  className="transition hover:text-navy-900 dark:hover:text-gold-300"
                 >
                   {item.label}
                 </Link>
@@ -168,24 +195,27 @@ export function SiteFooter() {
         </nav>
 
         <div>
-          <h3 className="type-label mb-3 text-navy-900">Hubungi Kami</h3>
+          <h3 className="type-label mb-3 text-navy-900 dark:text-white">
+            {isEn ? "Contact Us" : "Hubungi Kami"}
+          </h3>
           <ul className="space-y-2 text-sm text-muted">
             <li className="flex items-center gap-2">
-              <Mail className="h-4 w-4 text-navy-700" /> {siteConfig.email}
+              <Mail className="h-4 w-4 text-navy-700 dark:text-gold-400" /> {siteConfig.email}
             </li>
             <li className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-navy-700" /> {siteConfig.phone}
+              <Phone className="h-4 w-4 text-navy-700 dark:text-gold-400" /> {siteConfig.phone}
             </li>
             <li className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-navy-700" /> {siteConfig.city}
+              <MapPin className="h-4 w-4 text-navy-700 dark:text-gold-400" /> {siteConfig.city}
             </li>
           </ul>
         </div>
       </div>
 
-      <div className="border-t border-line py-4 text-center text-xs text-muted">
+      <div className="border-t border-line py-4 text-center text-xs text-muted dark:border-white/10">
         <div className="page-container">
-          © {new Date().getFullYear()} {siteConfig.name}. Semua hak dilindungi.
+          © {new Date().getFullYear()} {siteConfig.name}.{" "}
+          {isEn ? "All rights reserved." : "Semua hak dilindungi."}
         </div>
       </div>
     </footer>
