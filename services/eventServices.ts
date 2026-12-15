@@ -44,6 +44,8 @@ export interface ApiEvent {
   category_id?: number;
   venue?: ApiVenue;
   venue_id?: string;
+  average_rating?: number;
+  review_count?: number;
   published_at?: string;
   created_at?: string;
   updated_at?: string;
@@ -98,32 +100,31 @@ function withImageVersion(
 }
 
 const categorySlugByValue: Record<EventCategory, string> = {
-  music: "konser",
-  conference: "seminar",
-  comedy: "teater",
-  workshop: "workshop",
+  konser: "konser",
   festival: "festival",
-  sport: "olahraga",
+  "jazz-akustik": "jazz-akustik",
+  "indie-rock": "indie-rock",
+  "edm-dj": "edm-dj",
+  showcase: "showcase",
 };
 
 const categoryValueBySlug: Record<string, EventCategory> = {
-  konser: "music",
+  konser: "konser",
+  music: "konser",
   festival: "festival",
-  seminar: "conference",
-  workshop: "workshop",
-  olahraga: "sport",
-  teater: "comedy",
-  pameran: "conference",
-  lainnya: "music",
+  "jazz-akustik": "jazz-akustik",
+  "indie-rock": "indie-rock",
+  "edm-dj": "edm-dj",
+  showcase: "showcase",
 };
 
 const categoryIdByValue: Record<EventCategory, number> = {
-  music: 1,
+  konser: 1,
   festival: 2,
-  conference: 3,
-  workshop: 4,
-  sport: 5,
-  comedy: 7,
+  "jazz-akustik": 3,
+  "indie-rock": 4,
+  "edm-dj": 5,
+  showcase: 6,
 };
 
 function toUiStatus(status: string): Event["status"] {
@@ -175,7 +176,7 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
   const base: Omit<Event, "ticketTypes"> = {
     id: item.id,
     title: item.title,
-    category: categoryValueBySlug[item.category?.slug ?? ""] ?? "music",
+    category: categoryValueBySlug[item.category?.slug ?? ""] ?? "konser",
     city: item.venue?.city ?? "",
     venue: item.venue?.name ?? "",
     address: item.venue?.address ?? "",
@@ -186,7 +187,8 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
     organizerName: item.organizer_name ?? "",
     status: toUiStatus(item.status),
     featured: false,
-    rating: 0,
+    rating: typeof item.average_rating === "number" ? item.average_rating : 0,
+    reviewCount: typeof item.review_count === "number" ? item.review_count : 0,
     imageUrl: withImageVersion(
       resolveEventImageUrl(item.banner_url),
       item.updated_at,
@@ -208,7 +210,7 @@ export function toOrganizerEvent(
     {
       id: item.id,
       title: item.title,
-      category: categoryValueBySlug[category?.slug ?? ""] ?? "music",
+      category: categoryValueBySlug[category?.slug ?? ""] ?? "konser",
       city: venue?.city ?? "",
       venue: venue?.name ?? "",
       address: venue?.address ?? "",
@@ -409,7 +411,7 @@ export async function getEventCategories(): Promise<
   const seen = new Set<string>();
   return (await listEventCategories())
     .map((category) => ({
-      value: categoryValueBySlug[category.slug] ?? "music",
+      value: categoryValueBySlug[category.slug] ?? "konser",
       label: category.name,
       count: 0,
     }))

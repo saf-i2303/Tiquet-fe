@@ -1,4 +1,6 @@
 // STATIC MARKETING CONTENT — bukan data API
+"use client";
+
 import {
   ArrowRight,
   CheckCircle2,
@@ -8,6 +10,7 @@ import {
   Users,
   Settings,
 } from "lucide-react";
+import { usePreferences } from "@/components/providers/preferences-provider";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Price } from "@/components/ui/price";
 import { Progress } from "@/components/ui/progress";
@@ -21,37 +24,58 @@ const benefits = [
 ];
 
 export function LandingOrganizerCta() {
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
+  const benefitList = isEn
+    ? [
+        "Real-time ticket sales dashboard",
+        "Scheduled and transparent payouts",
+        "Manage team members and gate staff",
+        "Zero setup fees or lock-in contracts",
+      ]
+    : benefits;
+
   return (
     <section
       id="organizer"
-      className="scroll-mt-20 overflow-hidden border-t border-line/60 bg-white py-14 lg:py-20"
+      className="scroll-mt-20 overflow-hidden border-t border-line/60 bg-white py-14 dark:bg-navy-950 lg:py-20"
     >
       <SectionContainer>
         <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
           {/* ───────────── SISI KIRI (Konten) ───────────── */}
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-600">
-              Untuk Event Organizer
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-600 dark:text-gold-400">
+              {isEn ? "For Event Organizers" : "Untuk Event Organizer"}
             </p>
 
-            <h2 className="type-section mt-3 text-navy-900">
-              Kelola penjualan tiket dari{" "}
-              <span className="text-gold-500">satu dashboard.</span>
+            <h2 className="type-section mt-3 text-navy-900 dark:text-white">
+              {isEn ? (
+                <>
+                  Manage ticket sales from{" "}
+                  <span className="text-gold-500">one dashboard.</span>
+                </>
+              ) : (
+                <>
+                  Kelola penjualan tiket dari{" "}
+                  <span className="text-gold-500">satu dashboard.</span>
+                </>
+              )}
             </h2>
 
             <p className="body-copy-lg mt-4 text-muted">
-              Fokus pada acaramu, biarkan kami yang mengurus penjualan, data
-              pengunjung, dan laporan keuanganmu secara otomatis.
+              {isEn
+                ? "Focus on delivering an unforgettable show while we handle sales, attendees, and payouts automatically."
+                : "Fokus pada acaramu, biarkan kami yang mengurus penjualan, data pengunjung, dan laporan keuanganmu secara otomatis."}
             </p>
 
             {/* List Keuntungan dengan Ikon Cek Emas */}
             <ul className="mt-8 space-y-4">
-              {benefits.map((benefit, index) => (
+              {benefitList.map((benefit, index) => (
                 <li key={index} className="flex items-center gap-3">
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold-100">
-                    <CheckCircle2 className="h-4 w-4 text-gold-600" />
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold-100 dark:bg-gold-400/20">
+                    <CheckCircle2 className="h-4 w-4 text-gold-600 dark:text-gold-300" />
                   </div>
-                  <span className="body-copy font-medium text-navy-800">
+                  <span className="body-copy font-medium text-navy-800 dark:text-slate-200">
                     {benefit}
                   </span>
                 </li>
@@ -62,13 +86,13 @@ export function LandingOrganizerCta() {
               <ButtonLink
                 href="/register"
                 size="lg"
-                className="shadow-lg shadow-navy-900/20"
+                className="shadow-lg shadow-navy-900/20 dark:bg-gold-500 dark:text-navy-950 dark:hover:bg-gold-400"
               >
-                Daftar sebagai EO{" "}
+                {isEn ? "Register as Organizer" : "Daftar sebagai EO"}{" "}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </ButtonLink>
               <ButtonLink href="/organizer" variant="outline" size="lg">
-                Lihat Demo Dashboard
+                {isEn ? "View Dashboard Demo" : "Lihat Demo Dashboard"}
               </ButtonLink>
             </div>
           </div>

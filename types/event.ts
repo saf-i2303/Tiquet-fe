@@ -1,4 +1,10 @@
-export type EventCategory = "music" | "conference" | "comedy" | "workshop" | "festival" | "sport";
+export type EventCategory =
+  | "konser"
+  | "festival"
+  | "jazz-akustik"
+  | "indie-rock"
+  | "edm-dj"
+  | "showcase";
 
 export type EventStatus = "draft" | "pending" | "published" | "rejected" | "ended";
 
@@ -35,6 +41,7 @@ export interface Event {
   /** Short promo line shown on covers and the featured banner. */
   promoLabel?: string;
   rating: number;
+  reviewCount?: number;
   ticketTypes: TicketType[];
 }
 

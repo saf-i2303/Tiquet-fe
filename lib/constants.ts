@@ -10,27 +10,35 @@ export const categoryMeta: Record<
   EventCategory,
   { label: string; icon: string; gradient: string }
 > = {
-  music: { label: "Musik", icon: "music", gradient: "from-navy-900 via-navy-700 to-blue-500" },
-  conference: {
-    label: "Konferensi",
-    icon: "mic",
-    gradient: "from-navy-900 via-accent-violet to-navy-700",
-  },
-  comedy: { label: "Komedi", icon: "smile", gradient: "from-navy-900 via-accent-orange to-gold-600" },
-  workshop: {
-    label: "Workshop",
-    icon: "wrench",
-    gradient: "from-navy-900 via-accent-teal to-blue-500",
+  konser: {
+    label: "Konser",
+    icon: "music",
+    gradient: "from-navy-900 via-navy-700 to-blue-500",
   },
   festival: {
-    label: "Festival",
+    label: "Festival Musik",
     icon: "tent",
     gradient: "from-navy-900 via-accent-rose to-accent-orange",
   },
-  sport: {
-    label: "Olahraga",
-    icon: "volleyball",
-    gradient: "from-navy-900 via-navy-700 to-accent-teal",
+  "jazz-akustik": {
+    label: "Jazz & Akustik",
+    icon: "mic",
+    gradient: "from-navy-900 via-accent-violet to-navy-700",
+  },
+  "indie-rock": {
+    label: "Indie & Rock",
+    icon: "radio",
+    gradient: "from-navy-900 via-accent-orange to-gold-600",
+  },
+  "edm-dj": {
+    label: "EDM & DJ Night",
+    icon: "disc",
+    gradient: "from-navy-900 via-accent-teal to-blue-500",
+  },
+  showcase: {
+    label: "Showcase & Live Band",
+    icon: "sparkles",
+    gradient: "from-navy-900 via-navy-700 to-gold-600",
   },
 };
 

@@ -79,6 +79,8 @@ export interface CreateGuestOrderPayload {
 /* ------------------------- Private session storage ----------------------- */
 
 const CHECKOUT_TOKEN_PREFIX = "tiquet:guest:checkout-token:";
+const CHECKOUT_EMAIL_PREFIX = "tiquet:guest:checkout-email:";
+const LAST_CHECKOUT_EMAIL_KEY = "tiquet:guest:last-checkout-email";
 const SESSION_TOKEN_KEY = "tiquet:guest:session-token";
 const SESSION_EMAIL_KEY = "tiquet:guest:session-email";
 const SELECTION_DRAFT_PREFIX = "tiquet:ticket-selection:";
@@ -97,6 +99,31 @@ export function getGuestCheckoutToken(orderId: string): string | null {
   if (typeof window === "undefined") return null;
   try {
     return window.sessionStorage.getItem(`${CHECKOUT_TOKEN_PREFIX}${orderId}`);
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuestCheckoutEmail(orderId: string, email: string): void {
+  if (typeof window === "undefined") return;
+  const clean = email.trim().toLowerCase();
+  if (!clean) return;
+  try {
+    window.sessionStorage.setItem(`${CHECKOUT_EMAIL_PREFIX}${orderId}`, clean);
+    window.sessionStorage.setItem(LAST_CHECKOUT_EMAIL_KEY, clean);
+  } catch {
+    // Ignore restricted storage environments.
+  }
+}
+
+export function getGuestCheckoutEmail(orderId?: string): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    if (orderId) {
+      const byOrder = window.sessionStorage.getItem(`${CHECKOUT_EMAIL_PREFIX}${orderId}`);
+      if (byOrder) return byOrder;
+    }
+    return window.sessionStorage.getItem(LAST_CHECKOUT_EMAIL_KEY);
   } catch {
     return null;
   }

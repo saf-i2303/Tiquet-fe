@@ -62,12 +62,12 @@ export async function EventsListFull({
       )}
 
       <p className="mt-8 text-sm text-muted">
-        Menampilkan <span className="font-semibold text-navy-900">{result.items.length}</span> dari{" "}
-        <span className="font-semibold text-navy-900">{result.pagination.total_items}</span> event
+        Menampilkan <span className="font-semibold text-navy-900 dark:text-white">{result.items.length}</span> dari{" "}
+        <span className="font-semibold text-navy-900 dark:text-white">{result.pagination.total_items}</span> event
         {q && (
           <>
             {" "}
-            untuk <span className="font-semibold text-navy-900">&ldquo;{q}&rdquo;</span>
+            untuk <span className="font-semibold text-navy-900 dark:text-white">&ldquo;{q}&rdquo;</span>
           </>
         )}
       </p>

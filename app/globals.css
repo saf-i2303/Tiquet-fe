@@ -60,10 +60,16 @@
 
 @layer base {
   body {
-    @apply bg-surface font-sans leading-normal text-navy-900 antialiased;
+    @apply bg-surface font-sans leading-normal text-navy-900 antialiased transition-colors duration-200;
+  }
+  .dark body {
+    @apply bg-navy-950 text-slate-100;
   }
   ::selection {
     @apply bg-navy-900 text-white;
+  }
+  .dark ::selection {
+    @apply bg-gold-400 text-navy-950;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-navy-900/30;
@@ -76,6 +82,21 @@
   h6 {
     @apply font-display text-navy-900;
   }
+  .dark h1,
+  .dark h2,
+  .dark h3,
+  .dark h4,
+  .dark h5,
+  .dark h6 {
+    @apply text-white;
+  }
+}
+
+.dark {
+  --color-surface: #0b1326;
+  --color-canvas: #0f172a;
+  --color-line: #1e293b;
+  --color-muted: #94a3b8;
 }
 
 @layer components {
@@ -111,10 +132,10 @@
   }
   .btn-outline,
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-control border border-line bg-white px-4 py-2.5 text-sm font-semibold text-navy-900 transition hover:border-navy-900/25 hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-control border border-line bg-white px-4 py-2.5 text-sm font-semibold text-navy-900 transition hover:border-navy-900/25 hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-navy-900 dark:text-white dark:hover:border-gold-400/50 dark:hover:bg-navy-800;
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-semibold text-navy-800 transition hover:bg-navy-900/5 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-semibold text-navy-800 transition hover:bg-navy-900/5 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-200 dark:hover:bg-white/10;
   }
   .btn-danger {
     @apply inline-flex items-center justify-center gap-2 rounded-control border border-danger/25 bg-danger-soft px-4 py-2.5 text-sm font-semibold text-danger transition hover:border-danger/50 disabled:cursor-not-allowed disabled:opacity-50;
@@ -131,10 +152,10 @@
 
   /* ── Forms ──────────────────────────────────────── */
   .input {
-    @apply w-full rounded-control border border-line bg-white px-3.5 py-2.5 text-sm text-navy-900 outline-none transition placeholder:text-muted/70 focus:border-navy-900/30 focus:ring-4 focus:ring-navy-900/5 disabled:cursor-not-allowed disabled:bg-canvas;
+    @apply w-full rounded-control border border-line bg-white px-3.5 py-2.5 text-sm text-navy-900 outline-none transition placeholder:text-muted/70 focus:border-navy-900/30 focus:ring-4 focus:ring-navy-900/5 disabled:cursor-not-allowed disabled:bg-canvas dark:border-white/15 dark:bg-navy-900 dark:text-white dark:placeholder:text-slate-400 dark:focus:border-gold-400/60 dark:focus:ring-gold-400/15;
   }
   .label {
-    @apply mb-1.5 block text-sm font-medium text-navy-800;
+    @apply mb-1.5 block text-sm font-medium text-navy-800 dark:text-slate-200;
   }
 
   /* ── Tables ─────────────────────────────────────── */
@@ -142,7 +163,7 @@
     @apply whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-muted;
   }
   .td {
-    @apply px-4 py-3.5 text-sm text-navy-900;
+    @apply px-4 py-3.5 text-sm text-navy-900 dark:text-slate-100;
   }
   .table-row {
     @apply border-b border-line transition hover:bg-canvas last:border-0;

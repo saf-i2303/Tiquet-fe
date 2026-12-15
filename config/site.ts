@@ -2,7 +2,7 @@ export const siteConfig = {
   name: "TIQUET",
   tagline: "Nonton event keren? Gas, tinggal klik.",
   description:
-    "Marketplace event & tiket online — konser, konferensi, festival, komedi, dan workshop dari organizer terverifikasi.",
+    "Marketplace tiket konser & musik live — konser, festival musik, jazz, indie, EDM, dan showcase dari organizer terverifikasi.",
   email: "help@tiquet.id",
   phone: "+62 812 0000 0000",
   city: "Jakarta, Indonesia",
