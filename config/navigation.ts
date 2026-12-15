@@ -117,23 +117,6 @@ export const adminNavGroups: NavGroup[] = [
 
 export const adminNav: NavItem[] = adminNavGroups.flatMap((group) => group.items);
 
-export const gateNavGroups: NavGroup[] = [
-  {
-    id: "utama",
-    title: "Dashboard",
-    icon: "dashboard",
-    items: [{ href: "/dashboard", label: "Ringkasan Gate", icon: "dashboard" }],
-  },
-  {
-    id: "operasional",
-    title: "Operasional",
-    icon: "ticket",
-    items: [{ href: "/scan", label: "Scan Tiket", icon: "ticket" }],
-  },
-];
-
-export const gateNav: NavItem[] = gateNavGroups.flatMap((group) => group.items);
-
 export const customerNav: NavItem[] = [
   { href: "/events", label: "Events", icon: "events" },
   { href: "/tickets", label: "Tiket Saya", icon: "ticket" },

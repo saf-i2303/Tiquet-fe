@@ -10,7 +10,7 @@ import { getPrimaryRole } from "@/lib/roles";
 import type { Role, SessionUser } from "@/types/user";
 
 /** Tujuan menu profil/pengaturan untuk tiap role. */
-const destinations: Record<Role, { profile: string; settings: string }> = {
+const destinations: Partial<Record<Role, { profile: string; settings: string }>> = {
   customer: {
     profile: accountProfileRoutes.customer,
     settings: routes.profile,
@@ -23,10 +23,6 @@ const destinations: Record<Role, { profile: string; settings: string }> = {
     profile: accountProfileRoutes.super_admin,
     settings: routes.admin.settings,
   },
-  gate_staff: {
-    profile: accountProfileRoutes.gate_staff,
-    settings: accountProfileRoutes.gate_staff,
-  },
 };
 
 /**
@@ -36,7 +32,7 @@ const destinations: Record<Role, { profile: string; settings: string }> = {
 export function ProfileMenu({ user }: { user: SessionUser }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const target = destinations[getPrimaryRole(user)] ?? destinations.customer;
+  const target = destinations[getPrimaryRole(user)] ?? destinations.customer!;
 
   useEffect(() => {
     if (!open) return;

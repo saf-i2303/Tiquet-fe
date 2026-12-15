@@ -1,12 +1,11 @@
 import type { Role } from "@/types/user";
 
 /** Halaman profil akun per role (bukan profil bisnis organizer). */
-export const accountProfileRoutes: Record<Role, string> = {
+export const accountProfileRoutes = {
   customer: "/profile",
   organizer: "/organizer/account",
-  gate_staff: "/gate/profile",
   super_admin: "/admin/profile",
-};
+} satisfies Partial<Record<Role, string>>;
 
 export const routes = {
   home: "/",
@@ -45,10 +44,6 @@ export const routes = {
     team: "/organizer/team",
     payouts: "/organizer/payouts",
     settings: "/organizer/settings"
-  },
-
-  gate: {
-    profile: accountProfileRoutes.gate_staff,
   },
 
   admin: {
