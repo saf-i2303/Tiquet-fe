@@ -1,5 +1,16 @@
 import { api, unwrap } from "@/lib/api";
 import type { ApiResponse } from "@/types/api";
+import type { EventCategory } from "@/types/event";
+
+export type VenueZoneDefault = {
+  code: string;
+  name: string;
+  kind: "seated" | "standing";
+  gate: string;
+  price: number;
+  quota: number;
+  description?: string;
+};
 
 /** Shape venue sesuai kontrak backend /api/v1/organizer/venues. */
 export type VenueRecord = {
@@ -8,6 +19,11 @@ export type VenueRecord = {
   address: string;
   city: string;
   capacity?: number;
+  layout_template?: EventCategory | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  access_info?: string | null;
+  zone_defaults?: VenueZoneDefault[] | null;
 };
 
 export type VenuePayload = {
@@ -15,6 +31,11 @@ export type VenuePayload = {
   address: string;
   city: string;
   capacity?: number;
+  layout_template?: EventCategory | "";
+  latitude?: number | null;
+  longitude?: number | null;
+  access_info?: string;
+  zone_defaults?: VenueZoneDefault[];
 };
 
 /** POST /api/v1/organizer/venues */

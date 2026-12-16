@@ -17,6 +17,7 @@ import { CategoryIcon } from "@/components/event/category-icon";
 import { EventDetailTabs } from "@/components/event/event-detail-tabs";
 import { EventReviewsSection } from "@/components/event/event-reviews-section";
 import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
+import { VenueMapPicker } from "@/components/organizer/venue-map-picker";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { BenefitList } from "@/components/ui/benefit-list";
@@ -26,6 +27,7 @@ import { Price } from "@/components/ui/price";
 import { Progress } from "@/components/ui/progress";
 import { categoryMeta } from "@/lib/constants";
 import { formatDate, formatTime, percent } from "@/lib/utils";
+import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
 import { getEventById } from "@/services/eventServices";
 
 export async function generateMetadata({
@@ -48,6 +50,9 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
   if (!event) notFound();
 
   const meta = categoryMeta[event.category] ?? categoryMeta.konser;
+  const venueTemplate = event.venueLayoutTemplate ?? event.category;
+  const venueLayout = VENUE_LAYOUTS[venueTemplate] ?? VENUE_LAYOUTS.konser;
+  const accessInfoText = event.venueAccessInfo || venueLayout.defaultAccessInfo;
   const soldRatio = percent(event.totalSold, event.totalQuota);
   const hasReviews = (event.reviewCount ?? 0) > 0;
 
@@ -148,7 +153,28 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                 </div>
                 <div className="mt-1 font-semibold text-navy-900">{event.venue}</div>
                 <div className="mt-0.5 text-xs text-muted">{event.address}</div>
+                <div className="mt-2 inline-flex rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-navy-800 shadow-2xs">
+                  {venueLayout.seatingModeLabel}
+                </div>
               </div>
+            </div>
+
+            <div className="mt-4 rounded-control border border-line bg-canvas p-4">
+              <div className="text-xs font-bold uppercase tracking-wide text-navy-900">
+                Informasi Akses Gate &amp; Fasilitas Venue
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-navy-800">{accessInfoText}</p>
+              {typeof event.venueLat === "number" && typeof event.venueLng === "number" && (
+                <div className="mt-3">
+                  <VenueMapPicker
+                    lat={event.venueLat}
+                    lng={event.venueLng}
+                    label={event.venue}
+                    readOnly
+                    heightClass="h-48"
+                  />
+                </div>
+              )}
             </div>
           </Card>
           </div>
@@ -167,7 +193,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
               <Venue3DTrigger
                 eventId={event.id}
                 eventTitle={event.title}
-                category={event.category}
+                category={venueTemplate}
                 ticketTypes={event.ticketTypes}
                 mode="banner"
                 className="mt-4"
@@ -280,7 +306,7 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
             <Venue3DTrigger
               eventId={event.id}
               eventTitle={event.title}
-              category={event.category}
+              category={venueTemplate}
               ticketTypes={event.ticketTypes}
               className="mt-2.5 w-full justify-center"
             />

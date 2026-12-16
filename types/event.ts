@@ -28,6 +28,10 @@ export interface Event {
   category: EventCategory;
   city: string;
   venue: string;
+  venueLayoutTemplate?: EventCategory;
+  venueLat?: number;
+  venueLng?: number;
+  venueAccessInfo?: string;
   address: string;
   date: string;
   endDate?: string;

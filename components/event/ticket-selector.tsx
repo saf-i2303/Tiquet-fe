@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, LogIn, ShieldCheck, Ticket, UserRound } from "lucide-react";
+import { ArrowRight, Check, Lock, LogIn, ShieldCheck, Tag, Ticket, UserRound, X } from "lucide-react";
 import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Alert } from "@/components/ui/alert";
@@ -25,6 +25,12 @@ import {
   saveTicketSelectionDraft,
 } from "@/services/guestServices";
 import { createOrder } from "@/services/order.service";
+import {
+  getPricingConfig,
+  validateVoucherForCustomer,
+  type PricingConfig,
+  type ValidateVoucherResult,
+} from "@/services/voucherServices";
 import type { EventCategory, TicketType } from "@/types/event";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,6 +59,27 @@ export function TicketSelector({
   const [guestEmail, setGuestEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [pricing, setPricing] = useState<PricingConfig>({
+    platform_fee: 5000,
+    tax_rate_percent: 10,
+    currency: "IDR",
+  });
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<ValidateVoucherResult | null>(null);
+  const [voucherLoading, setVoucherLoading] = useState(false);
+  const [voucherError, setVoucherError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getPricingConfig()
+      .then((cfg) => {
+        if (active && cfg) setPricing(cfg);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Restore saved ticket selection when returning from /login or switching flows.
   useEffect(() => {
@@ -101,6 +128,39 @@ export function TicketSelector({
 
   const session = user ?? getUserFromStorage();
 
+  // Recalculate discount/tax/total dynamically matching BE pricing policy.
+  const discountAmount = appliedVoucher && session ? Math.min(appliedVoucher.discount_amount, subtotal) : 0;
+  const taxableAmount = Math.max(0, subtotal - discountAmount);
+  const platformFee = subtotal > 0 ? pricing.platform_fee : 0;
+  const taxAmount =
+    taxableAmount > 0 ? Math.round((taxableAmount * pricing.tax_rate_percent) / 100) : 0;
+  const estimatedTotal = taxableAmount + platformFee + taxAmount;
+
+  async function handleApplyVoucher() {
+    if (!session || voucherLoading) return;
+    const code = voucherInput.trim().toUpperCase();
+    if (!code) {
+      setVoucherError("Masukkan kode voucher terlebih dahulu.");
+      return;
+    }
+    if (subtotal <= 0) {
+      setVoucherError("Pilih minimal 1 tiket sebelum menerapkan voucher.");
+      return;
+    }
+    setVoucherLoading(true);
+    setVoucherError("");
+    try {
+      const res = await validateVoucherForCustomer(eventId, code, subtotal);
+      setAppliedVoucher(res);
+      setVoucherInput(res.code);
+    } catch (err) {
+      setAppliedVoucher(null);
+      setVoucherError(getApiErrorMessage(err, "Kode voucher tidak valid."));
+    } finally {
+      setVoucherLoading(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
@@ -125,6 +185,7 @@ export function TicketSelector({
           customer: session,
           items,
           customerPhone: formData.get("phone")?.toString() || undefined,
+          voucherCode: appliedVoucher?.code,
         });
 
         if (!order) {
@@ -391,6 +452,75 @@ export function TicketSelector({
 
         <div className="my-5 border-t border-dashed border-line" />
 
+        {/* Voucher / Promo Code Box (Logged-in Customer Only) */}
+        <div className="mb-4 rounded-xl border border-line bg-canvas/60 p-3">
+          <div className="flex items-center justify-between gap-2 text-xs font-bold text-navy-900">
+            <span className="inline-flex items-center gap-1.5">
+              <Tag className="h-3.5 w-3.5 text-gold-600" /> Kode Promo / Voucher
+            </span>
+            {!session && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-muted">
+                <Lock className="h-2.5 w-2.5" /> Khusus Akun
+              </span>
+            )}
+          </div>
+
+          {session ? (
+            <div className="mt-2 space-y-2">
+              {appliedVoucher ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/35 bg-success-soft px-2.5 py-2 text-xs text-success">
+                  <span className="font-bold">
+                    {appliedVoucher.code} (−Rp{discountAmount.toLocaleString("id-ID")})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedVoucher(null);
+                      setVoucherError("");
+                    }}
+                    className="cursor-pointer rounded p-0.5 hover:bg-emerald-500/15"
+                    aria-label="Hapus voucher"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={voucherInput}
+                    onChange={(e) => setVoucherInput(e.target.value.toUpperCase())}
+                    placeholder="Masukkan kode promo"
+                    className="input flex-1 py-1.5 font-mono text-xs uppercase"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={voucherLoading || count === 0}
+                    onClick={() => void handleApplyVoucher()}
+                  >
+                    {voucherLoading ? "…" : "Pakai"}
+                  </Button>
+                </div>
+              )}
+              {voucherError && <p className="text-[11px] font-medium text-danger">{voucherError}</p>}
+            </div>
+          ) : (
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
+              Punya kode voucher?{" "}
+              <a
+                href={loginNextHref}
+                onClick={() => saveTicketSelectionDraft(eventId, quantities)}
+                className="font-semibold text-navy-900 underline"
+              >
+                Masuk dengan akun
+              </a>{" "}
+              untuk menerapkan diskon promo.
+            </p>
+          )}
+        </div>
+
         <div className="space-y-1.5 text-sm">
           <div className="flex justify-between gap-2 text-muted">
             <span>Total tiket</span>
@@ -400,6 +530,28 @@ export function TicketSelector({
             <span>Subtotal</span>
             <Price value={subtotal} className="text-sm" />
           </div>
+          {discountAmount > 0 && (
+            <div className="flex justify-between gap-2 text-success">
+              <span>Diskon ({appliedVoucher?.code})</span>
+              <span className="font-semibold">−Rp{discountAmount.toLocaleString("id-ID")}</span>
+            </div>
+          )}
+          {subtotal > 0 && (
+            <>
+              <div className="flex justify-between gap-2 text-muted">
+                <span>Pajak hiburan ({pricing.tax_rate_percent}%)</span>
+                <Price value={taxAmount} className="text-sm" />
+              </div>
+              <div className="flex justify-between gap-2 text-muted">
+                <span>Biaya layanan platform</span>
+                <Price value={platformFee} className="text-sm" />
+              </div>
+              <div className="mt-2 flex justify-between gap-2 border-t border-line pt-2 text-base font-extrabold text-navy-900">
+                <span>Estimasi total</span>
+                <Price value={estimatedTotal} className="text-base font-extrabold" />
+              </div>
+            </>
+          )}
         </div>
 
         {submitError && (

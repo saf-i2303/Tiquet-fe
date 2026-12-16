@@ -5,7 +5,7 @@
 @theme {
   /* ── Core palette ────────────────────────────────── */
   --color-white: #ffffff;
-  --color-canvas: #f6f7f9;
+  --color-canvas: #ffffff;
   --color-navy-950: #020617;
   --color-navy-900: #0f172a;
   --color-navy-800: #1e293b;
@@ -45,8 +45,8 @@
   --radius-card: 1rem;
   --radius-control: 0.75rem;
   --shadow-card:
-    0 1px 2px 0 color-mix(in srgb, var(--color-navy-900) 4%, transparent),
-    0 10px 28px -22px color-mix(in srgb, var(--color-navy-900) 25%, transparent);
+    0 2px 6px -1px color-mix(in srgb, var(--color-navy-900) 7%, transparent),
+    0 12px 28px -12px color-mix(in srgb, var(--color-navy-900) 16%, transparent);
 
   /* ── Typography ───────────────────────────────────
      Headings use a geometric voice, body copy a relaxed one.
@@ -93,10 +93,48 @@
 }
 
 .dark {
-  --color-surface: #0b1326;
-  --color-canvas: #0f172a;
-  --color-line: #1e293b;
+  --color-surface: #0e172c;
+  --color-canvas: #060b18;
+  --color-line: #1e2d4a;
   --color-muted: #94a3b8;
+  --color-success: #34d399;
+  --color-success-soft: rgba(16, 185, 129, 0.14);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(245, 158, 11, 0.14);
+  --color-danger: #f87171;
+  --color-danger-soft: rgba(239, 68, 68, 0.14);
+  --color-info: #60a5fa;
+  --color-info-soft: rgba(59, 130, 246, 0.14);
+  --color-gold-100: rgba(251, 191, 36, 0.14);
+  --color-gold-600: #fcd34d;
+  --shadow-card:
+    0 4px 16px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Global high-contrast text adaptation for dark mode */
+.dark .text-navy-900 {
+  color: #f8fafc;
+}
+.dark .text-navy-800 {
+  color: #e2e8f0;
+}
+.dark .text-navy-700 {
+  color: #cbd5e1;
+}
+.dark .text-navy-600 {
+  color: #94a3b8;
+}
+.dark .bg-navy-900\/5 {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.dark .bg-navy-900\/10 {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.dark .border-navy-900\/20,
+.dark .border-navy-900\/25,
+.dark .border-navy-900\/30 {
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 @layer components {
@@ -128,7 +166,7 @@
   .btn-gold,
   .btn-navy,
   .btn-gold-navy {
-    @apply inline-flex items-center justify-center gap-2 rounded-control bg-navy-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-control bg-navy-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gold-500 dark:text-navy-950 dark:hover:bg-gold-400;
   }
   .btn-outline,
   .btn-secondary {
@@ -201,10 +239,10 @@
 
   /* ── Chips & pills ──────────────────────────────── */
   .chip {
-    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-navy-700 transition hover:border-navy-900/20 hover:bg-canvas;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-navy-700 shadow-sm transition hover:border-navy-900/25 hover:bg-canvas hover:shadow-md;
   }
   .chip-active {
-    @apply border-navy-900 bg-navy-900 text-white hover:border-navy-900 hover:bg-navy-800;
+    @apply border-navy-900 bg-navy-900 font-bold text-white shadow-md hover:border-navy-900 hover:bg-navy-800 hover:shadow-md;
   }
 
   .dashed-rule {

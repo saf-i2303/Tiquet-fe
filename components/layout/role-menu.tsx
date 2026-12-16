@@ -24,8 +24,45 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/layout/brand-logo";
+import { usePreferences } from "@/components/providers/preferences-provider";
 import type { NavGroup, NavItem } from "@/config/navigation";
 import { cn } from "@/lib/utils";
+
+const GROUP_EN: Record<string, string> = {
+  utama: "Dashboard",
+  event: "Events & Venues",
+  penjualan: "Sales & Finance",
+  tim: "Team & Verification",
+  pengaturan: "Settings",
+  pengguna: "Users & Organizers",
+  keuangan: "Finance",
+  sistem: "System",
+  menu: "Menu",
+};
+
+const ITEM_EN: Record<string, string> = {
+  "/organizer": "Overview",
+  "/organizer/events": "Events",
+  "/organizer/venues": "Venues",
+  "/organizer/reports": "Sales Report",
+  "/organizer/transactions": "Transactions",
+  "/organizer/payouts": "Payouts",
+  "/organizer/team": "Team & Staff",
+  "/organizer/verification": "Verification",
+  "/organizer/settings": "Settings",
+  "/admin": "Overview",
+  "/admin/users": "Users",
+  "/admin/organizers": "EO Verification",
+  "/admin/events": "Event Moderation",
+  "/admin/transactions": "Transactions",
+  "/admin/refunds": "Refunds",
+  "/admin/payouts": "Payouts",
+  "/admin/activity": "Activity",
+  "/admin/settings": "Policies",
+  "/events": "Events",
+  "/tickets": "My Tickets",
+  "/orders": "History",
+};
 
 const noScrollbar =
   "[scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden";
@@ -77,6 +114,8 @@ function FlyoutLink({
   onNavigate?: () => void;
 }) {
   const active = isItemActive(item, pathname);
+  const { locale } = usePreferences();
+  const label = locale === "en" ? (ITEM_EN[item.href] ?? item.label) : item.label;
   return (
     <Link
       href={item.href}
@@ -85,17 +124,17 @@ function FlyoutLink({
       className={cn(
         "flex items-center gap-2.5 rounded-control px-3 py-2 text-xs transition-colors",
         active
-          ? "bg-navy-900 font-semibold text-white"
+          ? "bg-navy-900 font-semibold text-white dark:bg-gold-500 dark:text-navy-950"
           : "font-medium text-navy-700 hover:bg-canvas hover:text-navy-900",
       )}
     >
       <span
         className={cn(
           "h-1.5 w-1.5 shrink-0 rounded-full",
-          active ? "bg-white" : "bg-navy-900/20",
+          active ? "bg-white dark:bg-navy-950" : "bg-navy-900/20 dark:bg-white/25",
         )}
       />
-      <span className="truncate">{item.label}</span>
+      <span className="truncate">{label}</span>
     </Link>
   );
 }
@@ -120,6 +159,8 @@ function NavGroupItem({
   onNavigate?: () => void;
 }) {
   const active = isGroupActive(group, pathname);
+  const { locale } = usePreferences();
+  const groupTitle = locale === "en" ? (GROUP_EN[group.id] ?? group.title) : group.title;
   const singleItem = group.items.length === 1 ? group.items[0] : null;
   const leaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -216,7 +257,7 @@ function NavGroupItem({
             )}
           >
             <div className="flex items-center justify-between px-3 py-1.5">
-              <span className="text-xs font-semibold text-navy-900">{group.title}</span>
+              <span className="text-xs font-semibold text-navy-900">{groupTitle}</span>
               <span className="rounded-md bg-canvas px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-muted">
                 {group.items.length}
               </span>
@@ -253,19 +294,21 @@ function NavGroupItem({
         className={cn(
           "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm font-medium transition-colors",
           active
-            ? "bg-navy-900 text-white shadow-sm shadow-navy-900/20"
+            ? "bg-navy-900 text-white shadow-sm shadow-navy-900/20 dark:bg-gold-500 dark:text-navy-950"
             : "text-navy-700 hover:bg-canvas hover:text-navy-900",
         )}
       >
         <span
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-control",
-            active ? "bg-white/15 text-white" : "bg-white text-navy-600 ring-1 ring-line",
+            active
+              ? "bg-white/15 text-white dark:bg-navy-950/15 dark:text-navy-950"
+              : "bg-surface text-navy-600 ring-1 ring-line",
           )}
         >
           <GroupIcon icon={group.icon} />
         </span>
-        <span className="min-w-0 flex-1 truncate">{group.title}</span>
+        <span className="min-w-0 flex-1 truncate">{groupTitle}</span>
       </Link>
     );
   }
@@ -287,12 +330,12 @@ function NavGroupItem({
         <span
           className={cn(
             "flex h-8 w-8 shrink-0 items-center justify-center rounded-control",
-            active ? "bg-navy-900/10 text-navy-900" : "bg-white text-muted ring-1 ring-line",
+            active ? "bg-navy-900/10 text-navy-900" : "bg-surface text-muted ring-1 ring-line",
           )}
         >
           <GroupIcon icon={group.icon} />
         </span>
-        <span className="min-w-0 flex-1 truncate">{group.title}</span>
+        <span className="min-w-0 flex-1 truncate">{groupTitle}</span>
         <ChevronDown
           className={cn(
             "h-4 w-4 shrink-0 text-muted transition-transform duration-200",
@@ -307,6 +350,7 @@ function NavGroupItem({
         <div id={`nav-group-${group.id}`} className="mt-1 space-y-0.5 pl-11 pr-1">
           {group.items.map((item) => {
             const itemActive = isItemActive(item, pathname);
+            const itemLabel = locale === "en" ? (ITEM_EN[item.href] ?? item.label) : item.label;
             return (
               <Link
                 key={item.href}
@@ -316,17 +360,17 @@ function NavGroupItem({
                 className={cn(
                   "flex items-center gap-2 rounded-control px-3 py-2 text-sm transition-colors",
                   itemActive
-                    ? "bg-navy-900 font-medium text-white shadow-sm shadow-navy-900/20"
+                    ? "bg-navy-900 font-medium text-white shadow-sm shadow-navy-900/20 dark:bg-gold-500 dark:text-navy-950"
                     : "text-navy-600 hover:bg-canvas hover:text-navy-900",
                 )}
               >
                 <span
                   className={cn(
                     "h-1.5 w-1.5 shrink-0 rounded-full",
-                    itemActive ? "bg-white/80" : "bg-navy-900/20",
+                    itemActive ? "bg-white/80 dark:bg-navy-950" : "bg-navy-900/20 dark:bg-white/25",
                   )}
                 />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{itemLabel}</span>
               </Link>
             );
           })}
@@ -396,14 +440,9 @@ function SidebarNav({
 function SidebarBrand({ collapsed = false }: { collapsed?: boolean }) {
   if (collapsed) {
     return (
-      <Link
-        href="/"
-        aria-label="Tiquet"
-        title="Tiquet"
-        className="grid size-10 place-items-center rounded-control bg-gold-400 text-navy-950 shadow-lg shadow-gold-500/30 transition hover:brightness-95"
-      >
-        <Ticket className="size-5" strokeWidth={2.5} aria-hidden="true" />
-      </Link>
+      <div className="flex size-10 items-center justify-center">
+        <Logo showWordmark={false} />
+      </div>
     );
   }
 
@@ -411,11 +450,18 @@ function SidebarBrand({ collapsed = false }: { collapsed?: boolean }) {
 }
 
 function SidebarFooter({ collapsed = false }: { collapsed?: boolean }) {
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
+
   if (collapsed) {
     return (
       <div className="flex justify-center border-t border-line p-2">
         <span
-          title="Arahkan kursor ke ikon untuk melihat submenu"
+          title={
+            isEn
+              ? "Hover an icon to view submenu"
+              : "Arahkan kursor ke ikon untuk melihat submenu"
+          }
           className="flex h-8 w-8 items-center justify-center rounded-control bg-canvas text-muted"
         >
           <HelpCircle className="h-4 w-4" strokeWidth={1.8} aria-hidden="true" />
@@ -426,10 +472,14 @@ function SidebarFooter({ collapsed = false }: { collapsed?: boolean }) {
 
   return (
     <div className="border-t border-line px-4 py-3.5">
-      <div className="rounded-control bg-canvas px-3 py-2.5">
-        <p className="text-xs font-medium text-navy-800">Butuh bantuan?</p>
+      <div className="rounded-control border border-line bg-surface px-3 py-2.5 shadow-card">
+        <p className="text-xs font-medium text-navy-800">
+          {isEn ? "Need help?" : "Butuh bantuan?"}
+        </p>
         <p className="mt-0.5 text-xs leading-relaxed text-muted">
-          Pilih kategori menu, lalu buka modul yang ingin dikelola.
+          {isEn
+            ? "Pick a menu category to open the module you want to manage."
+            : "Pilih kategori menu, lalu buka modul yang ingin dikelola."}
         </p>
       </div>
     </div>
@@ -462,7 +512,7 @@ export function DashboardSidebar({ groups }: { groups: NavGroup[] }) {
           title={collapsed ? "Luaskan sidebar" : "Ciutkan sidebar"}
           aria-label={collapsed ? "Luaskan sidebar" : "Ciutkan sidebar"}
           aria-pressed={collapsed}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-line bg-white text-muted transition hover:bg-canvas hover:text-navy-900"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control border border-line bg-surface text-muted transition hover:bg-canvas hover:text-navy-900"
         >
           <ChevronLeft
             className={cn(

@@ -10,10 +10,12 @@
   },
   "dependencies": {
     "@opencode/cli": "^2.2.7",
+    "@types/leaflet": "^1.9.23",
     "@types/three": "^0.187.0",
     "clsx": "^2.1.1",
     "framer-motion": "^14.10.1",
     "html5-qrcode": "^2.3.8",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.70.0",
     "next": "16.3.1",
     "qrcode.react": "^4.2.0",

@@ -9,6 +9,7 @@ import {
   DashboardMobileSidebar,
   DashboardSidebar,
 } from "@/components/layout/role-menu";
+import { usePreferences } from "@/components/providers/preferences-provider";
 import type { NavGroup, NavItem } from "@/config/navigation";
 import type { SessionUser } from "@/types/user";
 
@@ -31,6 +32,8 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { locale } = usePreferences();
+  const isEn = locale === "en";
 
   const resolvedGroups: NavGroup[] =
     groups ??
@@ -57,7 +60,7 @@ export function DashboardShell({
                 aria-label="Buka menu"
                 aria-expanded={mobileOpen}
                 aria-controls="mobile-sidebar"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-white text-navy-700 transition hover:bg-canvas"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-control border border-line bg-surface text-navy-700 transition hover:bg-canvas"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -66,7 +69,7 @@ export function DashboardShell({
             <div className="hidden min-w-0 lg:block">
               <div className="eyebrow text-muted">{roleLabel}</div>
               <div className="truncate text-sm font-semibold text-navy-900">
-                Selamat datang, {user.name}
+                {isEn ? `Welcome, ${user.name}` : `Selamat datang, ${user.name}`}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -76,7 +79,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>

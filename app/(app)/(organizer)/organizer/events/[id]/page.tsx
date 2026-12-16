@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Check, Pencil, Send, Ticket, Trash2, TrendingUp, Users } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useOrganizerProfile } from "@/components/providers/organizer-profile-context";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { QuickLinksCard } from "@/components/shared/quick-links-card";
 import { Alert } from "@/components/ui/alert";
@@ -43,6 +44,8 @@ export default function OrganizerEventDetailPage({
   const { id } = use(params);
   const { saved, submitted, error } = use(searchParams);
   const { user, isLoading } = useAuth();
+  const { profile } = useOrganizerProfile();
+  const isVerified = profile?.verification_status === "verified";
   const router = useRouter();
   const [event, setEvent] = useState<EventWithStats | null>(null);
   const [transactions, setTransactions] = useState<Order[]>([]);
@@ -186,9 +189,14 @@ export default function OrganizerEventDetailPage({
             {(ownedEvent.status === "draft" || ownedEvent.status === "rejected") && (
               <form onSubmit={handleSubmit}>
                 <input type="hidden" name="eventId" value={ownedEvent.id} />
-                <Button type="submit" size="sm">
-                  <Send className="h-3.5 w-3.5" /> Ajukan moderasi
-                </Button>
+                <span
+                  title={!isVerified ? "Tersedia setelah akun terverifikasi" : undefined}
+                  className="inline-block"
+                >
+                  <Button type="submit" size="sm" disabled={!isVerified}>
+                    <Send className="h-3.5 w-3.5" /> Ajukan event untuk tayang
+                  </Button>
+                </span>
               </form>
             )}
             {ownedEvent.status === "draft" && (

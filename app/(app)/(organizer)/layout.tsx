@@ -8,7 +8,6 @@ import { OrganizerProfileContext } from "@/components/providers/organizer-profil
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { organizerNavGroups } from "@/config/navigation";
-import { routes } from "@/config/routes";
 import { getApiErrorMessage } from "@/lib/api";
 import { hasOrganizerRole, organizerEntryRoute } from "@/lib/organizer-access";
 import { roleHomePath } from "@/lib/roles";
@@ -80,13 +79,11 @@ function OrganizerAccess({
 
   const hasResult = check !== null && "profile" in check;
   const profile = hasResult ? check.profile : null;
-  const status = profile?.verification_status;
   const organizerId = profile?.id;
-  const canEditProfile = status === "draft" || status === "rejected";
+  // Jika EO belum membuat profil sama sekali, arahkan ke halaman onboarding (gaya Auth).
+  // Setelah punya profil (draft/pending/rejected/verified), EO bisa masuk dashboard & membuat draft event.
   const destination =
-    hasResult && status !== "verified" && !(canEditProfile && pathname === routes.organizer.profile)
-      ? organizerEntryRoute(profile)
-      : pathname;
+    hasResult && !profile ? organizerEntryRoute(null) : pathname;
 
   useEffect(() => {
     if (hasResult && user.organizerId !== organizerId) {
@@ -98,17 +95,7 @@ function OrganizerAccess({
     if (destination !== pathname) router.replace(destination);
   }, [destination, pathname, router]);
 
-  const visibleGroups =
-    status === "verified"
-      ? organizerNavGroups
-      : organizerNavGroups
-          .map((group) => ({
-            ...group,
-            items: group.items.filter(
-              ({ href }) => Boolean(profile) && href === routes.organizer.verification,
-            ),
-          }))
-          .filter((group) => group.items.length > 0);
+  const visibleGroups = profile ? organizerNavGroups : [];
 
   return (
     <DashboardShell user={user} groups={visibleGroups} roleLabel="Event Organizer">

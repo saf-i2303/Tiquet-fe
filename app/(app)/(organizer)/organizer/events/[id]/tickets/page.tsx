@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Clock, Pencil, Ticket, TrendingUp } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { requireOwnedEvent } from "@/lib/ownership";
+import { EventVouchersPanel } from "@/components/organizer/event-vouchers-panel";
 import { TicketTypeForm } from "@/components/organizer/ticket-type-form";
+import { VenueLayoutSummaryCard } from "@/components/organizer/venue-layout-picker";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
@@ -128,7 +130,15 @@ export default function EventTicketsPage({
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mb-6">
+        <VenueLayoutSummaryCard
+          template={ownedEvent.venueLayoutTemplate ?? ownedEvent.category}
+          venueName={ownedEvent.venue || ownedEvent.title}
+          tickets={ownedEvent.ticketTypes}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="space-y-4">
           {ownedEvent.ticketTypes.length === 0 && (
             <EmptyState
@@ -200,7 +210,12 @@ export default function EventTicketsPage({
         </section>
 
         <aside className="h-fit space-y-4">
-          <TicketTypeForm eventId={ownedEvent.id} ticket={editing} onSaved={handleSaved} />
+          <TicketTypeForm
+            eventId={ownedEvent.id}
+            layoutTemplate={ownedEvent.venueLayoutTemplate ?? ownedEvent.category}
+            ticket={editing}
+            onSaved={handleSaved}
+          />
           {editing && (
             <ButtonLink
               href={`/organizer/events/${ownedEvent.id}/tickets`}
@@ -221,6 +236,8 @@ export default function EventTicketsPage({
           </Card>
         </aside>
       </div>
+
+      <EventVouchersPanel eventId={ownedEvent.id} />
     </main>
   );
 }

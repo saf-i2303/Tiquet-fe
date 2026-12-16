@@ -78,7 +78,7 @@ export default async function SelectTicketPage({
         <TicketSelector
           eventId={event.id}
           eventTitle={event.title}
-          eventCategory={event.category}
+          eventCategory={event.venueLayoutTemplate ?? event.category}
           ticketTypes={available}
           error={error}
         />

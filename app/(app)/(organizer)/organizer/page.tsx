@@ -26,6 +26,7 @@ import { AreaChart } from "@/components/charts/area-chart";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
 import { TrendPill } from "@/components/dashboard/trend-pill";
+import { VerificationProgressBanner } from "@/components/organizer/verification-progress-banner";
 import { useAuth } from "@/components/providers/auth-provider";
 import { QuickLinksCard } from "@/components/shared/quick-links-card";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -38,7 +39,7 @@ import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { TableShell } from "@/components/ui/table-shell";
-import { eventStatusMeta, orderStatusMeta, organizerStatusMeta } from "@/lib/constants";
+import { eventStatusMeta, orderStatusMeta } from "@/lib/constants";
 import { computeTrend, ratio, summarizeFinance } from "@/lib/finance";
 import { requireOrganizerId } from "@/lib/ownership";
 import { formatDate, formatDateTime, formatRupiah, formatRupiahShort } from "@/lib/utils";
@@ -89,7 +90,6 @@ function RowLabel({ icon, children }: { icon: ReactNode; children: ReactNode }) 
 
 export default function OrganizerDashboardPage() {
   const { user, isLoading } = useAuth();
-  const [organizer, setOrganizer] = useState<Organizer | undefined>();
   const [stats, setStats] = useState<Awaited<ReturnType<typeof getOrganizerStats>> | null>(null);
   const [events, setEvents] = useState<EventWithStats[]>([]);
   const [transactions, setTransactions] = useState<Order[]>([]);
@@ -118,9 +118,8 @@ export default function OrganizerDashboardPage() {
       getOrganizerRevenueByEvent(organizerId),
       getOrganizerAnalyticsSales({ groupBy: "day" }).catch(() => ({ series: [] })),
     ])
-      .then(([profile, summary, eventList, orderList, payoutList, revenue, salesResponse]) => {
+      .then(([, summary, eventList, orderList, payoutList, revenue, salesResponse]) => {
         if (!active) return;
-        setOrganizer(profile);
         setStats(summary);
         setEvents(eventList);
         setTransactions(orderList);
@@ -130,7 +129,6 @@ export default function OrganizerDashboardPage() {
       })
       .catch(() => {
         if (!active) return;
-        setOrganizer(undefined);
         setStats(null);
         setEvents([]);
         setTransactions([]);
@@ -229,16 +227,7 @@ export default function OrganizerDashboardPage() {
       />
 
       <div className="space-y-6">
-        {organizer && organizer.status !== "verified" && (
-          <Alert tone="warning">
-            Status organizer kamu:{" "}
-            <StatusBadge value={organizer.status} map={organizerStatusMeta} />. Lengkapi
-            verifikasi agar event bisa tayang.{" "}
-            <Link href="/organizer/verification" className="font-semibold underline">
-              Cek verifikasi
-            </Link>
-          </Alert>
-        )}
+        <VerificationProgressBanner />
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-6">
           <Card className="relative overflow-hidden p-5 sm:p-6">
