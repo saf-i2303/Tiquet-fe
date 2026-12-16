@@ -55,12 +55,9 @@ export const organizerNavGroups: NavGroup[] = [
   },
   {
     id: "tim",
-    title: "Tim & Verifikasi",
+    title: "Gate Staff",
     icon: "team",
-    items: [
-      { href: "/organizer/team", label: "Tim & Petugas", icon: "team" },
-      { href: "/organizer/verification", label: "Verifikasi", icon: "verification" },
-    ],
+    items: [{ href: "/organizer/team", label: "Gate Staff", icon: "team" }],
   },
   {
     id: "pengaturan",

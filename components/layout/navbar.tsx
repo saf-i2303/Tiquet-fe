@@ -24,7 +24,9 @@ import type { SessionUser } from "@/types/user";
 const navCopy = {
   id: {
     events: "Event",
+    promo: "Promo",
     myTickets: "Tiket Saya",
+    orders: "Pesanan",
     forEo: "Untuk EO",
     faq: "FAQ",
     signIn: "Masuk",
@@ -33,7 +35,9 @@ const navCopy = {
   },
   en: {
     events: "Events",
+    promo: "Promos",
     myTickets: "My Tickets",
+    orders: "Orders",
     forEo: "For EOs",
     faq: "FAQ",
     signIn: "Sign In",
@@ -55,12 +59,19 @@ export function SiteHeader({
   const isLanding = pathname === "/";
   const tiketSayaHref = user ? "/tickets" : "/guest/tickets";
 
-  const navLinks = [
-    { href: "/events", label: copy.events },
-    { href: tiketSayaHref, label: copy.myTickets },
-    { href: "/#organizer", label: copy.forEo },
-    { href: "/#faq", label: copy.faq },
-  ];
+  const navLinks = user
+    ? [
+        { href: "/events", label: copy.events },
+        { href: "/promo", label: copy.promo },
+        { href: "/tickets", label: copy.myTickets },
+        { href: "/orders", label: copy.orders },
+      ]
+    : [
+        { href: "/events", label: copy.events },
+        { href: tiketSayaHref, label: copy.myTickets },
+        { href: "/#organizer", label: copy.forEo },
+        { href: "/#faq", label: copy.faq },
+      ];
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHash, setActiveHash] = useState("");

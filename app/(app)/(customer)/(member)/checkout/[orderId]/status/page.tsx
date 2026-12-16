@@ -74,17 +74,26 @@ export default function PaymentStatusPage() {
 
     void (async () => {
       try {
-        const [orderData, paymentData] = await Promise.all([
-          getOrderById(orderId),
-          getPaymentStatus(orderId).catch(() => undefined),
-        ]);
+        // Sync live Midtrans status FIRST so backend marks order paid & issues e-tickets
+        // before we fetch the order and its tickets.
+        const paymentData = await getPaymentStatus(orderId).catch(() => undefined);
+        const orderData = await getOrderById(orderId);
         if (!active) return;
-        setFoundOrder(orderData);
+
+        const effectiveOrder =
+          orderData &&
+          paymentData &&
+          (paymentData.status === "paid" || paymentData.status === "settlement") &&
+          orderData.status === "pending"
+            ? { ...orderData, status: "paid" as const, paidAt: paymentData.paid_at ?? orderData.paidAt }
+            : orderData;
+
+        setFoundOrder(effectiveOrder);
         setPayment(paymentData);
 
         const ticketData =
-          orderData?.status === "paid"
-            ? await getTicketsForOrder(orderData.id).catch(() => [] as Ticket[])
+          effectiveOrder?.status === "paid"
+            ? await getTicketsForOrder(effectiveOrder.id).catch(() => [] as Ticket[])
             : [];
         if (!active) return;
         setTickets(ticketData);
@@ -131,8 +140,10 @@ export default function PaymentStatusPage() {
         </div>
 
         <div className="mx-auto mt-5 max-w-sm rounded-control bg-canvas p-4 text-left">
-          <SummaryRow label="Order ID">
-            <span className="font-mono">{order.id}</span>
+          <SummaryRow label="No. Pesanan">
+            <span className="font-mono font-bold text-navy-900" title={order.id}>
+              ORD-{order.id.slice(0, 8).toUpperCase()}
+            </span>
           </SummaryRow>
           <SummaryRow label="Total" className="mt-1">
             {formatRupiah(order.total)}

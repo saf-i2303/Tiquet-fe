@@ -45,6 +45,26 @@ export interface ValidateVoucherResult {
   message: string;
 }
 
+export interface PublicVoucherItem {
+  id: string;
+  event_id: string;
+  event_title: string;
+  organizer_name: string;
+  code: string;
+  discount_type: "percent" | "fixed";
+  discount_value: number;
+  max_discount?: number | null;
+  min_subtotal: number;
+  quota: number;
+  used_count: number;
+  starts_at: string;
+  expires_at: string;
+}
+
+export async function listPublicVouchers(): Promise<PublicVoucherItem[]> {
+  return unwrap(await api.get<ApiResponse<PublicVoucherItem[]>>("/vouchers/public"));
+}
+
 export async function getPricingConfig(): Promise<PricingConfig> {
   return unwrap(await api.get<ApiResponse<PricingConfig>>("/pricing-config"));
 }

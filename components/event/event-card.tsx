@@ -148,7 +148,7 @@ export function EventCard({
         <div className="mt-4 flex items-end justify-between gap-3 border-t border-white/15 pt-3.5">
           <div className="min-w-0">
             <div className="text-[11px] uppercase tracking-wider text-white/65">Mulai dari</div>
-            <Price value={event.minPrice} short className="text-base font-bold text-gold-300" />
+            <Price value={event.minPrice} className="text-base font-bold text-gold-300" />
           </div>
 
           <Link

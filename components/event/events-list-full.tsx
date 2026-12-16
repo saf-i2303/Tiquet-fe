@@ -53,13 +53,13 @@ export async function EventsListFull({
         subtitle="Filter sesuai kota, kategori, dan tanggal. Semua tiket dari organizer terverifikasi."
       />
 
-      <EventFilters query={query} cityOptions={cityOptions} />
-
       {promoEvent && (
-        <div className="mt-6">
+        <div className="mb-6">
           <PromoBanner event={promoEvent} />
         </div>
       )}
+
+      <EventFilters query={query} cityOptions={cityOptions} />
 
       <p className="mt-8 text-sm text-muted">
         Menampilkan <span className="font-semibold text-navy-900 dark:text-white">{result.items.length}</span> dari{" "}

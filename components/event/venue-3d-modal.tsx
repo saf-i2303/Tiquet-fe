@@ -53,6 +53,8 @@ interface Venue3DTriggerProps {
   onSelectTicket?: (ticketId: string) => void;
   variant?: "outline" | "navy";
   mode?: "button" | "banner";
+  /** When true (e.g. inside Venue master page), hides prices, stock badges & buy CTA. */
+  previewOnly?: boolean;
   className?: string;
 }
 
@@ -64,6 +66,7 @@ export function Venue3DTrigger({
   onSelectTicket,
   variant = "outline",
   mode = "button",
+  previewOnly = false,
   className,
 }: Venue3DTriggerProps) {
   const router = useRouter();
@@ -342,14 +345,20 @@ export function Venue3DTrigger({
                         <span className="rounded-md bg-gold-500/20 px-2 py-0.5 font-mono text-xs font-bold text-gold-300 ring-1 ring-gold-400/40">
                           {selectedViewpoint.code}
                         </span>
-                        {selectedViewpoint.soldOut && (
+                        {!previewOnly && selectedViewpoint.soldOut && (
                           <Badge tone="red">Bangku Terjual</Badge>
                         )}
-                        <Badge tone={activeSection.soldOut ? "red" : "green"}>
-                          {activeSection.soldOut
-                            ? "Zona Habis"
-                            : `Sisa ${activeSection.remaining} tiket`}
-                        </Badge>
+                        {!previewOnly ? (
+                          <Badge tone={activeSection.soldOut ? "red" : "green"}>
+                            {activeSection.soldOut
+                              ? "Zona Habis"
+                              : `Sisa ${activeSection.remaining} tiket`}
+                          </Badge>
+                        ) : (
+                          <Badge tone="gold">
+                            Kapasitas {activeSection.ticket.quota.toLocaleString("id-ID")}
+                          </Badge>
+                        )}
                       </div>
                       <h3 className="mt-2 text-lg font-bold text-white">
                         {activeSection.spec.label}
@@ -531,20 +540,22 @@ export function Venue3DTrigger({
                       </div>
                     )}
 
-                    <div className="rounded-xl border border-white/10 bg-navy-950/60 p-3.5">
-                      <div className="text-[11px] uppercase tracking-wider text-white/60">
-                        Harga tiket
-                      </div>
-                      <Price
-                        value={activeSection.ticket.price}
-                        className="mt-0.5 block text-2xl font-bold text-gold-300"
-                      />
-                      {activeSection.ticket.maxPerOrder > 0 && (
-                        <div className="mt-1 text-xs text-white/65">
-                          Maks. {activeSection.ticket.maxPerOrder} tiket per transaksi
+                    {!previewOnly && (
+                      <div className="rounded-xl border border-white/10 bg-navy-950/60 p-3.5">
+                        <div className="text-[11px] uppercase tracking-wider text-white/60">
+                          Harga tiket
                         </div>
-                      )}
-                    </div>
+                        <Price
+                          value={activeSection.ticket.price}
+                          className="mt-0.5 block text-2xl font-bold text-gold-300"
+                        />
+                        {activeSection.ticket.maxPerOrder > 0 && (
+                          <div className="mt-1 text-xs text-white/65">
+                            Maks. {activeSection.ticket.maxPerOrder} tiket per transaksi
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {activeSection.ticket.description && (
                       <div>
@@ -588,10 +599,10 @@ export function Venue3DTrigger({
                       </p>
                     </div>
 
-                    {/* Ticket Category Legend (CAT-based pricing overview) */}
+                    {/* Ticket Category / Venue Zone Legend */}
                     <div className="space-y-2">
                       <div className="text-[11px] font-semibold uppercase tracking-wider text-white/55">
-                        Pemetaan Kategori Tiket
+                        {previewOnly ? "Daftar Zona Venue" : "Pemetaan Kategori Tiket"}
                       </div>
                       {ticketGroups.map((group) => (
                         <button
@@ -614,11 +625,17 @@ export function Venue3DTrigger({
                               Zona: {group.sectionCodes.join(", ")} · {group.modeLabel}
                             </div>
                           </div>
-                          <Price
-                            value={group.ticket.price}
-                            short
-                            className="shrink-0 text-xs font-bold text-gold-300"
-                          />
+                          {previewOnly ? (
+                            <span className="shrink-0 text-[11px] font-semibold text-gold-300">
+                              {group.ticket.quota.toLocaleString("id-ID")} kap.
+                            </span>
+                          ) : (
+                            <Price
+                              value={group.ticket.price}
+                              short
+                              className="shrink-0 text-xs font-bold text-gold-300"
+                            />
+                          )}
                         </button>
                       ))}
                     </div>
@@ -655,15 +672,17 @@ export function Venue3DTrigger({
 
                 {activeSection && (
                   <div className="mt-5 space-y-2 border-t border-white/10 pt-4">
-                    <Button
-                      type="button"
-                      disabled={activeSection.soldOut}
-                      onClick={() => handleChooseTicket(activeSection.ticket.id)}
-                      className="w-full bg-gold-500 text-navy-950 hover:bg-gold-400"
-                    >
-                      {activeSection.soldOut ? "Kuota Habis" : "Pilih Tiket Ini"}
-                      {!activeSection.soldOut && <ArrowRight className="h-4 w-4" />}
-                    </Button>
+                    {!previewOnly && (
+                      <Button
+                        type="button"
+                        disabled={activeSection.soldOut}
+                        onClick={() => handleChooseTicket(activeSection.ticket.id)}
+                        className="w-full bg-gold-500 text-navy-950 hover:bg-gold-400"
+                      >
+                        {activeSection.soldOut ? "Kuota Habis" : "Pilih Tiket Ini"}
+                        {!activeSection.soldOut && <ArrowRight className="h-4 w-4" />}
+                      </Button>
+                    )}
                     <button
                       type="button"
                       onClick={handleResetOverview}

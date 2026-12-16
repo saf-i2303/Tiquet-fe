@@ -211,7 +211,14 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
 export function toOrganizerEvent(
   item: ApiOrganizerEvent,
   categories: ApiCategory[],
-  venues: { id: string; name: string; address: string; city: string; layout_template?: string | null }[],
+  venues: {
+    id: string;
+    name: string;
+    address: string;
+    city: string;
+    layout_template?: string | null;
+    zone_defaults?: Event["venueZoneDefaults"] | null;
+  }[],
   tickets: TicketTypeRecord[] = [],
 ): EventWithStats {
   const category = categories.find((entry) => entry.id === item.category_id);
@@ -226,6 +233,7 @@ export function toOrganizerEvent(
       venueLayoutTemplate: venue?.layout_template
         ? categoryValueBySlug[venue.layout_template]
         : undefined,
+      venueZoneDefaults: venue?.zone_defaults ?? undefined,
       address: venue?.address ?? "",
       date: item.start_at,
       endDate: item.end_at,
@@ -352,9 +360,14 @@ export async function getEvents(query: EventQuery = {}): Promise<Paginated<Event
   return { items: result, pagination };
 }
 
-export async function getFeaturedEvents(limit = 3): Promise<EventWithStats[]> {
-  const { items } = await getEvents({ perPage: limit, sort: "soonest" });
-  return items.slice(0, limit);
+export async function getFeaturedEvents(limit = 6): Promise<EventWithStats[]> {
+  const { items } = await getEvents({ perPage: Math.max(limit * 3, 18), sort: "soonest" });
+  const curated = items.filter(
+    (item) => item.minPrice > 0 && !/^uji\s/i.test(item.title.trim()),
+  );
+  const withBanner = curated.filter((item) => Boolean(item.imageUrl));
+  const pool = withBanner.length >= limit ? withBanner : curated.length >= limit ? curated : items;
+  return pool.slice(0, limit);
 }
 
 export async function getEventById(

@@ -18,6 +18,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Card } from "@/components/ui/card";
 import { SectionContainer } from "@/components/ui/section-container";
 import Link from "next/link";
+import { Marquee } from "@/components/ui/marquee";
 import { EventCard } from "@/components/event/event-card";
 import { MusicCategoriesCarousel } from "@/components/landing/music-categories-carousel";
 import type { EventWithStats } from "@/types/event";
@@ -310,16 +311,17 @@ export function LandingCategories() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 2. EVENT PILIHAN (Badge gold + hover gold)
+// 2. EVENT PILIHAN — 6 Card Marquee Pelan dengan Gambar & Harga Jelas
 // ─────────────────────────────────────────────────────────────
 export function LandingFeatured({ events }: { events: EventWithStats[] }) {
   const { locale } = usePreferences();
   const isEn = locale === "en";
+  const featuredList = events.slice(0, 6);
 
   return (
     <section
       id="event"
-      className="scroll-mt-20 border-t border-line/60 bg-white py-12 dark:bg-navy-950 lg:py-16"
+      className="scroll-mt-20 overflow-hidden border-t border-line/60 bg-white py-12 dark:bg-navy-950 lg:py-16"
     >
       <SectionContainer spacing="py-0">
         <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -327,7 +329,7 @@ export function LandingFeatured({ events }: { events: EventWithStats[] }) {
             <h2 className="type-section text-navy-900 dark:text-white">
               {isEn ? (
                 <>
-                  Upcoming <span className="text-gold-500">Events</span>
+                  Upcoming <span className="text-gold-500">Concerts</span>
                 </>
               ) : (
                 <>
@@ -337,8 +339,8 @@ export function LandingFeatured({ events }: { events: EventWithStats[] }) {
             </h2>
             <p className="body-copy mt-1.5 text-muted">
               {isEn
-                ? "Latest concerts and live music shows ready to book now."
-                : "Jadwal konser dan pertunjukan terbaru yang siap kamu pesan sekarang."}
+                ? "6 curated live concerts & festivals ready to book—hover any card to pause."
+                : "6 konser & festival pilihan siap dipesan—arahkan kursor ke kartu untuk berhenti sejenak."}
             </p>
           </div>
           <Link href="/events" className={textLinkClass}>
@@ -346,15 +348,30 @@ export function LandingFeatured({ events }: { events: EventWithStats[] }) {
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>
+      </SectionContainer>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {events.map((event) => (
-            <EventCard key={event.id} event={event} />
+      <div className="relative flex w-full items-center overflow-hidden py-2">
+        <Marquee pauseOnHover className="[--duration:58s] [--gap:1.25rem]">
+          {featuredList.map((event) => (
+            <EventCard
+              key={event.id}
+              event={event}
+              className="w-[300px] shrink-0 sm:w-[340px]"
+            />
           ))}
-        </div>
+        </Marquee>
 
+        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r from-white to-transparent dark:from-navy-950 sm:w-24" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l from-white to-transparent dark:from-navy-950 sm:w-24" />
+      </div>
+
+      <SectionContainer spacing="py-0">
         <div className="mt-10 flex justify-center">
-          <ButtonLink href="/events" size="lg" className="shadow-md dark:bg-gold-500 dark:text-navy-950 dark:hover:bg-gold-400">
+          <ButtonLink
+            href="/events"
+            size="lg"
+            className="shadow-md dark:bg-gold-500 dark:text-navy-950 dark:hover:bg-gold-400"
+          >
             {isEn ? "Explore all events" : "Jelajahi semua event"}{" "}
             <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
           </ButtonLink>
