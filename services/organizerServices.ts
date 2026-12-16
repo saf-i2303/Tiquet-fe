@@ -290,6 +290,31 @@ export async function getOrganizerMembers(_organizerId: string): Promise<Organiz
   }));
 }
 
+export interface OrganizerPayoutSummary {
+  gross_buyer_paid: number;
+  gross_ticket_sales: number;
+  discount_total: number;
+  net_ticket_sales: number;
+  platform_fee_total: number;
+  tax_total: number;
+  reserved_payouts: number;
+  pending_payouts: number;
+  paid_payouts: number;
+  available_balance: number;
+}
+
+export async function getOrganizerPayoutSummary(): Promise<OrganizerPayoutSummary | undefined> {
+  try {
+    const response = await api.get<ApiResponse<OrganizerPayoutSummary>>(
+      "/organizer/payouts/summary",
+    );
+    return unwrap(response);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined;
+    throw error;
+  }
+}
+
 export async function getOrganizerPayouts(
   _organizerId: string,
   params: { status?: string; page?: number; limit?: number } = {},

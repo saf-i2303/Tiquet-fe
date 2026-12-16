@@ -1,25 +1,37 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, Pencil, Ticket, TrendingUp } from "lucide-react";
-import { useAuth } from "@/components/providers/auth-provider";
-import { requireOwnedEvent } from "@/lib/ownership";
+import {
+  CheckCircle2,
+  Clock,
+  Pencil,
+  Send,
+  Sparkles,
+  Ticket,
+  TrendingUp,
+} from "lucide-react";
 import { EventVouchersPanel } from "@/components/organizer/event-vouchers-panel";
 import { TicketTypeForm } from "@/components/organizer/ticket-type-form";
-import { VenueLayoutSummaryCard } from "@/components/organizer/venue-layout-picker";
+import { useAuth } from "@/components/providers/auth-provider";
+import { useOrganizerProfile } from "@/components/providers/organizer-profile-context";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Price } from "@/components/ui/price";
 import { Progress } from "@/components/ui/progress";
 import { StatTile } from "@/components/ui/stat-tile";
-import { formatDate, percent } from "@/lib/utils";
-import { getEventById } from "@/services/eventServices";
+import { getApiErrorMessage } from "@/lib/api";
+import { requireOwnedEvent } from "@/lib/ownership";
+import { formatDate, percent, toDateTimeInput } from "@/lib/utils";
+import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
+import { getEventById, saveTicketType, submitEvent } from "@/services/eventServices";
 import type { EventWithStats } from "@/types/event";
 
 export default function EventTicketsPage({
@@ -32,10 +44,17 @@ export default function EventTicketsPage({
   const { id } = use(params);
   const { saved, error, ticketTypeId } = use(searchParams);
   const { user, isLoading } = useAuth();
+  const { profile } = useOrganizerProfile();
   const router = useRouter();
+
   const [event, setEvent] = useState<EventWithStats | null>(null);
   const [isDataLoading, setIsDataLoading] = useState(true);
   const [savedLocally, setSavedLocally] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [bulkCreating, setBulkCreating] = useState(false);
+  const [zonePrices, setZonePrices] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (isLoading || !user) return;
@@ -58,16 +77,104 @@ export default function EventTicketsPage({
   }, [id, isLoading, user]);
 
   const ownedEvent = event && user ? requireOwnedEvent(event, user) : null;
+  const venueTemplate = ownedEvent?.venueLayoutTemplate ?? ownedEvent?.category ?? "konser";
+
+  const venueZones = useMemo(() => {
+    if (!ownedEvent) return [];
+    if (ownedEvent.venueZoneDefaults && ownedEvent.venueZoneDefaults.length > 0) {
+      return ownedEvent.venueZoneDefaults;
+    }
+    const layout = VENUE_LAYOUTS[venueTemplate] ?? VENUE_LAYOUTS.konser;
+    return layout.tiers.map((tier) => ({
+      code: tier.code,
+      name: tier.defaultName,
+      kind: tier.kind,
+      gate: tier.gateLabel,
+      price: tier.defaultPrice,
+      quota: tier.defaultQuota,
+      description: tier.description,
+    }));
+  }, [ownedEvent, venueTemplate]);
+
   if (isLoading || !user || isDataLoading || !ownedEvent) return null;
 
-  function handleSaved() {
-    setSavedLocally(true);
+  const isVerified = profile?.verification_status === "verified";
+  const canSubmitForReview =
+    (ownedEvent.status === "draft" || ownedEvent.status === "rejected") &&
+    ownedEvent.ticketTypes.length > 0 &&
+    isVerified;
+
+  function refreshEvent() {
     getEventById(id, { includeUnpublished: true })
       .then((data) => {
         if (data) setEvent(data);
       })
       .catch(() => undefined);
     router.refresh();
+  }
+
+  function handleSaved() {
+    setSavedLocally(true);
+    setActionError("");
+    refreshEvent();
+  }
+
+  async function handleBulkCreateFromVenue() {
+    if (bulkCreating || venueZones.length === 0) return;
+    setBulkCreating(true);
+    setActionError("");
+    setActionSuccess("");
+    const startInput = toDateTimeInput(new Date().toISOString());
+    const endInput = toDateTimeInput(ownedEvent.endDate || ownedEvent.date);
+
+    try {
+      for (const zone of venueZones) {
+        const rawPrice = zonePrices[zone.code];
+        const parsedPrice =
+          rawPrice !== undefined && rawPrice.trim() !== ""
+            ? Math.max(0, Math.round(Number(rawPrice)))
+            : zone.price;
+        await saveTicketType({
+          eventId: ownedEvent.id,
+          name: zone.name,
+          price: Number.isFinite(parsedPrice) ? parsedPrice : zone.price,
+          quota: Math.max(1, zone.quota),
+          maxPerOrder: 4,
+          salesStart: startInput,
+          salesEnd: endInput,
+          description:
+            zone.description ||
+            `${zone.gate} · ${zone.kind === "seated" ? "Seated" : "Standing"}`,
+          benefits: [],
+        });
+      }
+      setActionSuccess(
+        `${venueZones.length} kelas tiket dari zona venue berhasil dibuat. Kamu bisa ubah harga/periode jual atau langsung ajukan event untuk tayang.`,
+      );
+      refreshEvent();
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, "Gagal membuat kelas tiket dari zona venue."));
+    } finally {
+      setBulkCreating(false);
+    }
+  }
+
+  async function handleSubmitForReview() {
+    if (submittingReview || !canSubmitForReview) return;
+    setSubmittingReview(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await submitEvent(ownedEvent.id);
+      setActionSuccess(
+        "Event berhasil diajukan untuk moderasi admin! Setelah disetujui, event akan tampil di katalog publik.",
+      );
+      refreshEvent();
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, "Gagal mengajukan event untuk moderasi."));
+    } finally {
+      setSubmittingReview(false);
+    }
   }
 
   const editing = ticketTypeId
@@ -89,26 +196,78 @@ export default function EventTicketsPage({
     <main className="section-stack">
       <BackLink href={`/organizer/events/${ownedEvent.id}`} label="Kembali ke detail event" />
 
+      {/* 3-Step Event Creation Progress */}
+      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-xs shadow-sm">
+        <span className="inline-flex items-center gap-1.5 font-bold text-success">
+          <CheckCircle2 className="h-4 w-4" /> 1. Detail Event
+        </span>
+        <span className="text-muted">→</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-500/15 px-3 py-1 font-extrabold text-navy-900">
+          2. Kelas &amp; Harga Tiket
+        </span>
+        <span className="text-muted">→</span>
+        <span
+          className={
+            ownedEvent.status === "pending" || ownedEvent.status === "published"
+              ? "inline-flex items-center gap-1.5 font-bold text-success"
+              : "font-semibold text-muted"
+          }
+        >
+          3. Ajukan Tayang (Moderasi Admin)
+        </span>
+      </div>
+
       <PageHeader
-        kicker="Kategori tiket"
+        kicker="Kelas & harga tiket"
         title={`Tiket · ${ownedEvent.title}`}
-        subtitle="Atur harga, kuota, periode penjualan, dan benefit tiap kategori."
+        subtitle="Atur harga, kuota, periode penjualan, gelombang Early Bird/Presale, dan kode voucher event."
         className="mt-4"
+        action={
+          (ownedEvent.status === "draft" || ownedEvent.status === "rejected") && (
+            <Button
+              type="button"
+              variant="navy"
+              disabled={!canSubmitForReview || submittingReview}
+              onClick={() => void handleSubmitForReview()}
+              title={
+                !isVerified
+                  ? "Tersedia setelah akun organizer terverifikasi"
+                  : ownedEvent.ticketTypes.length === 0
+                    ? "Tambahkan minimal 1 kelas tiket terlebih dahulu"
+                    : undefined
+              }
+              className="shadow-sm"
+            >
+              <Send className="h-4 w-4" />
+              {submittingReview ? "Mengajukan…" : "Ajukan Event untuk Tayang"}
+            </Button>
+          )
+        }
       />
 
       {(saved || savedLocally) && (
         <Alert tone="success" className="mb-5">
-          Kategori tiket berhasil disimpan.
+          Kelas tiket berhasil disimpan.
+        </Alert>
+      )}
+      {actionSuccess && (
+        <Alert tone="success" className="mb-5">
+          {actionSuccess}
+        </Alert>
+      )}
+      {actionError && (
+        <Alert tone="danger" className="mb-5">
+          {actionError}
         </Alert>
       )}
       {error === "required" && (
         <Alert tone="danger" className="mb-5">
-          Nama kategori, harga, dan kuota wajib diisi dengan benar.
+          Nama kelas tiket, harga, dan kuota wajib diisi dengan benar.
         </Alert>
       )}
 
       <div className="stat-grid mb-6">
-        <StatTile label="Kategori" value={ownedEvent.ticketTypes.length} hint="Jenis tiket aktif" />
+        <StatTile label="Kelas Tiket" value={ownedEvent.ticketTypes.length} hint="Jenis tiket aktif" />
         <StatTile
           label="Tiket terjual"
           value={totalSold.toLocaleString("id-ID")}
@@ -130,25 +289,83 @@ export default function EventTicketsPage({
         />
       </div>
 
-      <div className="mb-6">
-        <VenueLayoutSummaryCard
-          template={ownedEvent.venueLayoutTemplate ?? ownedEvent.category}
-          venueName={ownedEvent.venue || ownedEvent.title}
-          tickets={ownedEvent.ticketTypes}
-        />
-      </div>
+      {/* Quick Zone Pricing Table when event has no tickets yet */}
+      {ownedEvent.ticketTypes.length === 0 && venueZones.length > 0 && (
+        <Card className="mb-6 space-y-4 border-gold-500/40 p-5 shadow-md">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-600">
+                <Sparkles className="h-3.5 w-3.5" /> Zona Bawaan Venue ({ownedEvent.venue || "Event"})
+              </div>
+              <h2 className="mt-1 text-base font-bold text-navy-900">
+                Isi Harga per Zona &amp; Buat Sekaligus
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Zona dan kapasitas diambil otomatis dari venue terpilih. Masukkan harga tiket untuk
+                event ini lalu klik buat sekaligus — periode jual otomatis dibuka mulai sekarang
+                sampai event berlangsung.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="navy"
+              size="sm"
+              disabled={bulkCreating}
+              onClick={() => void handleBulkCreateFromVenue()}
+              className="shadow-sm"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {bulkCreating ? "Membuat kelas tiket…" : `Buat ${venueZones.length} Kelas Tiket`}
+            </Button>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {venueZones.map((zone) => (
+              <div
+                key={zone.code}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas/60 p-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-gold-500/15 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-gold-600">
+                      {zone.code}
+                    </span>
+                    <span className="truncate text-xs font-bold text-navy-900">{zone.name}</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted">
+                    {zone.gate} · Kapasitas {zone.quota.toLocaleString("id-ID")} tiket
+                  </div>
+                </div>
+                <div className="w-36">
+                  <label className="block text-[10px] font-semibold text-muted">Harga (IDR)</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step={5000}
+                    value={zonePrices[zone.code] ?? String(zone.price)}
+                    onChange={(e) =>
+                      setZonePrices((prev) => ({ ...prev, [zone.code]: e.target.value }))
+                    }
+                    className="mt-0.5 h-8 px-2 text-xs font-semibold"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="space-y-4">
           {ownedEvent.ticketTypes.length === 0 && (
             <EmptyState
-              title="Belum ada kategori tiket"
-              description="Gunakan form di samping untuk menambahkan kategori pertama."
+              title="Belum ada kelas tiket"
+              description="Gunakan tombol Buat Kelas Tiket dari zona venue di atas, atau tambah manual lewat form di samping."
             />
           )}
 
           {ownedEvent.ticketTypes.map((ticket) => (
-            <Card key={ticket.id} className="p-5">
+            <Card key={ticket.id} className="p-5 shadow-sm">
               <CardHeader
                 title={ticket.name}
                 action={
@@ -212,7 +429,8 @@ export default function EventTicketsPage({
         <aside className="h-fit space-y-4">
           <TicketTypeForm
             eventId={ownedEvent.id}
-            layoutTemplate={ownedEvent.venueLayoutTemplate ?? ownedEvent.category}
+            eventDate={ownedEvent.endDate || ownedEvent.date}
+            layoutTemplate={venueTemplate}
             ticket={editing}
             onSaved={handleSaved}
           />
@@ -223,15 +441,15 @@ export default function EventTicketsPage({
               size="sm"
               className="w-full"
             >
-              Batal edit, tambah kategori baru
+              Batal edit, tambah kelas baru
             </ButtonLink>
           )}
-          <Card className="p-5">
+          <Card className="p-5 shadow-sm">
             <CardHeader title="Catatan" />
             <ul className="mt-2 space-y-1.5 text-xs text-muted">
-              <li>Kuota tidak boleh lebih kecil dari tiket yang sudah terjual.</li>
-              <li>Harga dan kuota baru berlaku untuk pembelian berikutnya.</li>
-              <li>Perubahan langsung terlihat di halaman event publik.</li>
+              <li>Kuota tidak boleh melebihi kapasitas fisik venue atau di bawah tiket terjual.</li>
+              <li>Simulasi 3D beserta harga tiket otomatis tampil saat event sudah tayang di publik.</li>
+              <li>Kamu juga bisa menambahkan gelombang Early Bird / Presale atau kode voucher di bawah.</li>
             </ul>
           </Card>
         </aside>

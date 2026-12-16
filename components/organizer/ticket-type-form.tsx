@@ -13,22 +13,21 @@ import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
 import { saveTicketType } from "@/services/eventServices";
 import type { EventCategory, TicketType } from "@/types/event";
 
-const TICKET_STRUCTURE_PRESETS = [
-  { name: "Early Bird", description: "Harga spesial periode awal dengan kuota terbatas.", quota: 100 },
-  { name: "Presale", description: "Tiket presale sebelum harga normal dibuka.", quota: 200 },
+const WAVE_PRESETS = [
+  { name: "Early Bird", description: "Gelombang harga spesial periode awal dengan kuota terbatas.", quota: 100 },
+  { name: "Presale", description: "Gelombang presale sebelum harga normal dibuka.", quota: 200 },
   { name: "Regular", description: "Tiket akses standar area utama pertunjukan.", quota: 300 },
-  { name: "Festival Standing", description: "Area berdiri dekat panggung dengan akses gate festival.", quota: 500 },
-  { name: "VIP Seated", description: "Kursi bernomor zona VIP dengan jalur masuk khusus.", quota: 150 },
-  { name: "Tribun Seated", description: "Kursi tribun bertingkat dengan pandangan luas ke panggung.", quota: 400 },
 ];
 
 export function TicketTypeForm({
   eventId,
+  eventDate,
   layoutTemplate,
   ticket,
   onSaved,
 }: {
   eventId: string;
+  eventDate?: string;
   layoutTemplate?: EventCategory;
   ticket?: TicketType;
   onSaved?: () => void;
@@ -38,8 +37,16 @@ export function TicketTypeForm({
   const [price, setPrice] = useState(ticket ? String(ticket.price) : "");
   const [totalQuota, setTotalQuota] = useState(ticket ? String(ticket.quota) : "");
   const [maxPerOrder, setMaxPerOrder] = useState(String(ticket?.maxPerOrder ?? 4));
-  const [saleStart, setSaleStart] = useState(ticket ? toDateTimeInput(ticket.salesStart) : "");
-  const [saleEnd, setSaleEnd] = useState(ticket ? toDateTimeInput(ticket.salesEnd) : "");
+  const [saleStart, setSaleStart] = useState(() =>
+    ticket ? toDateTimeInput(ticket.salesStart) : toDateTimeInput(new Date().toISOString()),
+  );
+  const [saleEnd, setSaleEnd] = useState(() =>
+    ticket
+      ? toDateTimeInput(ticket.salesEnd)
+      : eventDate
+        ? toDateTimeInput(eventDate)
+        : "",
+  );
   const [description, setDescription] = useState(ticket?.description ?? "");
 
   const [submitting, setSubmitting] = useState(false);
@@ -131,18 +138,18 @@ export function TicketTypeForm({
 
       <Card className="space-y-5 p-5 shadow-md sm:p-6">
         <CardHeader
-          title={ticket ? `Edit kategori: ${ticket.name}` : "Tambah kategori tiket"}
-          description="Atur harga (IDR), kuota kategori, deskripsi, dan periode penjualan."
+          title={ticket ? `Edit kelas tiket: ${ticket.name}` : "Tambah kelas & harga tiket"}
+          description="Atur harga (IDR), kuota, deskripsi, dan periode penjualan untuk kelas tiket atau gelombang promo."
         />
 
         {!ticket && (
           <div className="space-y-2 rounded-xl border border-line bg-canvas/70 p-3">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-navy-800">
               <Sparkles className="h-3.5 w-3.5 text-gold-600" />
-              Preset Cepat Struktur Tiket &amp; Zona 3D
+              Isi Cepat Gelombang / Zona Venue
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {TICKET_STRUCTURE_PRESETS.map((preset) => (
+              {WAVE_PRESETS.map((preset) => (
                 <button
                   key={preset.name}
                   type="button"
@@ -157,45 +164,33 @@ export function TicketTypeForm({
                 </button>
               ))}
               {layoutTemplate &&
-                VENUE_LAYOUTS[layoutTemplate]?.sections
-                  .filter(
-                    (sec, idx, arr) =>
-                      arr.findIndex((other) => other.tierIndex === sec.tierIndex && other.kind === sec.kind) ===
-                      idx,
-                  )
-                  .map((sec) => (
-                    <button
-                      key={sec.code}
-                      type="button"
-                      onClick={() => {
-                        setName(sec.label);
-                        const suggestedQuota =
-                          sec.kind === "seated"
-                            ? (sec.rows ?? 5) * (sec.seatsPerRow ?? 10)
-                            : 400;
-                        if (!totalQuota) setTotalQuota(String(suggestedQuota));
-                        setDescription(
-                          `${sec.gateLabel} · ${sec.kind === "seated" ? "Kursi bernomor (Seated)" : "Area berdiri (Standing)"}`,
-                        );
-                      }}
-                      className="cursor-pointer rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-1 text-[11px] font-bold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
-                    >
-                      Zona 3D: {sec.label}
-                    </button>
-                  ))}
+                VENUE_LAYOUTS[layoutTemplate]?.tiers.map((tier) => (
+                  <button
+                    key={tier.code}
+                    type="button"
+                    onClick={() => {
+                      setName(tier.defaultName);
+                      setTotalQuota(String(tier.defaultQuota));
+                      setDescription(tier.description);
+                    }}
+                    className="cursor-pointer rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-1 text-[11px] font-bold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
+                  >
+                    Zona: {tier.defaultName}
+                  </button>
+                ))}
             </div>
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nama kategori" htmlFor="name" error={fieldErrors.name}>
+          <Field label="Nama kelas tiket" htmlFor="name" error={fieldErrors.name}>
             <Input
               id="name"
               name="name"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: Reguler / VIP / Early Bird"
+              placeholder="Contoh: VIP Seated / Festival Early Bird"
             />
           </Field>
 
@@ -209,12 +204,12 @@ export function TicketTypeForm({
               required
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              placeholder="Contoh: 75000"
+              placeholder="Contoh: 250000"
             />
           </Field>
 
           <Field
-            label="Kuota kategori (total_quota)"
+            label="Kuota tiket"
             htmlFor="total_quota"
             error={fieldErrors.total_quota}
           >

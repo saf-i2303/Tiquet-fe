@@ -6,7 +6,7 @@ import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { VENUE_LAYOUTS, type VenueCategoryLayout } from "@/lib/venue-3d-layouts";
-import { cn, formatRupiah } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { VenueZoneDefault } from "@/services/venueServices";
 import type { EventCategory, TicketType } from "@/types/event";
 
@@ -112,6 +112,7 @@ export function VenueLayoutSummaryCard({
           ticketTypes={previewTickets}
           variant="navy"
           mode="button"
+          previewOnly={!tickets || tickets.length === 0}
         />
       </div>
 
@@ -215,28 +216,28 @@ export function VenueLayoutPicker({
         compact
       />
 
-      {/* Fixed Zone Pricing & Quota Editor (zones fixed by venue, prices/quotas set by EO) */}
+      {/* Fixed Zone Capacity Editor (zones & physical capacity only — prices are set per Event) */}
       {onZonesChange && (
         <div className="space-y-2.5 rounded-2xl border border-line bg-canvas/60 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-navy-900">
               <Ticket className="h-3.5 w-3.5 text-gold-600" />
-              Harga &amp; Kuota per Zona Tetap Venue
+              Zona Tetap &amp; Kapasitas Fisik Venue
             </span>
             <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-navy-900 shadow-2xs">
               Total Kapasitas: {totalZoneQuota.toLocaleString("id-ID")} tiket
             </span>
           </div>
           <p className="text-[11px] text-muted">
-            Zona &amp; gate mengikuti layout venue. EO bebas mengatur harga default (IDR) dan kuota
-            tiket yang disediakan untuk setiap kategori.
+            Zona &amp; gate mengikuti layout 3D venue. Atur kapasitas fisik tiap zona di sini —
+            harga tiket dan periode penjualan diatur pada masing-masing event.
           </p>
 
           <div className="space-y-2">
             {activeZones.map((zone, idx) => (
               <div
                 key={zone.code}
-                className="grid gap-2 rounded-xl border border-line bg-surface p-2.5 shadow-xs sm:grid-cols-[minmax(0,1.2fr)_115px_85px] sm:items-center"
+                className="grid gap-2 rounded-xl border border-line bg-surface p-2.5 shadow-xs sm:grid-cols-[minmax(0,1fr)_120px] sm:items-center"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -251,41 +252,26 @@ export function VenueLayoutPicker({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-semibold text-muted">Harga (IDR)</label>
-                  <Input
-                    type="number"
-                    min={0}
-                    step={5000}
-                    value={zone.price}
-                    onChange={(e) => updateZone(idx, { price: Math.max(0, Number(e.target.value) || 0) })}
-                    className="mt-0.5 h-8 px-2 text-xs font-semibold"
-                    aria-label={`Harga ${zone.name}`}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-semibold text-muted">Kuota</label>
+                  <label className="block text-[10px] font-semibold text-muted">
+                    Kapasitas (tiket)
+                  </label>
                   <Input
                     type="number"
                     min={1}
                     value={zone.quota}
-                    onChange={(e) => updateZone(idx, { quota: Math.max(1, Number(e.target.value) || 1) })}
+                    onChange={(e) =>
+                      updateZone(idx, { quota: Math.max(1, Number(e.target.value) || 1) })
+                    }
                     className="mt-0.5 h-8 px-2 text-xs font-semibold"
-                    aria-label={`Kuota ${zone.name}`}
+                    aria-label={`Kapasitas ${zone.name}`}
                   />
                 </div>
               </div>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-            <span>
-              Mulai dari{" "}
-              <strong className="text-navy-900">
-                {formatRupiah(Math.min(...activeZones.map((z) => z.price)))}
-              </strong>
-            </span>
-            <span>Kapasitas venue otomatis mengikuti total kuota tiket.</span>
+          <div className="text-[11px] text-muted">
+            Kapasitas total venue otomatis mengikuti jumlah kapasitas seluruh zona di atas.
           </div>
         </div>
       )}

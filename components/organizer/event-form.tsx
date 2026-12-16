@@ -3,12 +3,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ImagePlus, MapPin, Plus, Save, X } from "lucide-react";
-import {
-  buildDefaultZonePricing,
-  VenueLayoutSummaryCard,
-  VENUE_TEMPLATE_ORDER,
-} from "@/components/organizer/venue-layout-picker";
+import { ImagePlus, MapPin, Save } from "lucide-react";
 import { VenueMapPicker } from "@/components/organizer/venue-map-picker";
 import { useOrganizerProfile } from "@/components/providers/organizer-profile-context";
 import { Alert } from "@/components/ui/alert";
@@ -29,9 +24,9 @@ import {
   uploadEventBanner,
   type ApiCategory,
 } from "@/services/eventServices";
-import { createVenue, listVenues, type VenueRecord } from "@/services/venueServices";
+import { listVenues, type VenueRecord } from "@/services/venueServices";
 import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
-import type { Event, EventCategory, EventWithStats } from "@/types/event";
+import type { Event, EventWithStats } from "@/types/event";
 
 export function EventForm({
   event,
@@ -63,54 +58,6 @@ export function EventForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
-  // Inline quick-create venue with Leaflet map directly inside the Event form
-  const [showQuickVenue, setShowQuickVenue] = useState(false);
-  const [newVenueName, setNewVenueName] = useState("");
-  const [newVenueCity, setNewVenueCity] = useState("Jakarta");
-  const [newVenueAddress, setNewVenueAddress] = useState("");
-  const [newVenueTemplate, setNewVenueTemplate] = useState<EventCategory>("konser");
-  const [newVenueLat, setNewVenueLat] = useState(-6.2186);
-  const [newVenueLng, setNewVenueLng] = useState(106.8025);
-  const [creatingVenue, setCreatingVenue] = useState(false);
-  const [quickVenueError, setQuickVenueError] = useState("");
-
-  async function handleQuickCreateVenue() {
-    if (creatingVenue) return;
-    setQuickVenueError("");
-    const vName = newVenueName.trim();
-    const vCity = newVenueCity.trim();
-    const vAddr = newVenueAddress.trim();
-    if (vName.length < 2 || vCity.length < 2 || vAddr.length < 5) {
-      setQuickVenueError("Nama venue (min. 2), kota (min. 2), dan alamat (min. 5 karakter) wajib diisi.");
-      return;
-    }
-    setCreatingVenue(true);
-    try {
-      const zones = buildDefaultZonePricing(newVenueTemplate);
-      const totalCap = zones.reduce((sum, z) => sum + z.quota, 0);
-      const created = await createVenue({
-        name: vName,
-        city: vCity,
-        address: vAddr,
-        capacity: totalCap,
-        layout_template: newVenueTemplate,
-        latitude: newVenueLat,
-        longitude: newVenueLng,
-        access_info: VENUE_LAYOUTS[newVenueTemplate].defaultAccessInfo,
-        zone_defaults: zones,
-      });
-      setVenues((prev) => [created, ...prev]);
-      setVenueId(created.id);
-      setShowQuickVenue(false);
-      setNewVenueName("");
-      setNewVenueAddress("");
-    } catch (err) {
-      setQuickVenueError(getApiErrorMessage(err, "Gagal menambahkan venue baru."));
-    } finally {
-      setCreatingVenue(false);
-    }
-  }
 
   const isPublished = event?.status === "published";
   const hasTickets = Boolean(event && event.ticketTypes.length > 0);
@@ -386,154 +333,52 @@ export function EventForm({
           </Field>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-          <span>
-            Ingin atur harga default per zona atau edit detail venue?{" "}
-            <Link href="/organizer/venues" className="font-semibold text-navy-900 underline">
-              Buka menu Venue EO
-            </Link>
-            .
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setShowQuickVenue((prev) => !prev);
-              setQuickVenueError("");
-            }}
-          >
-            {showQuickVenue ? (
-              <>
-                <X className="h-3.5 w-3.5" /> Tutup Peta Tambah Lokasi
-              </>
-            ) : (
-              <>
-                <Plus className="h-3.5 w-3.5" /> Pin Lokasi Baru (Leaflet)
-              </>
-            )}
-          </Button>
-        </div>
-
-        {showQuickVenue && (
-          <div className="space-y-4 rounded-2xl border border-gold-500/40 bg-canvas/70 p-4 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-navy-900">
-                <MapPin className="h-3.5 w-3.5 text-gold-600" />
-                Tambah Lokasi Venue dengan Peta Leaflet
-              </span>
-            </div>
-
-            {quickVenueError && <Alert tone="danger">{quickVenueError}</Alert>}
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Nama venue" htmlFor="quick-venue-name">
-                <Input
-                  id="quick-venue-name"
-                  value={newVenueName}
-                  onChange={(e) => setNewVenueName(e.target.value)}
-                  placeholder="Contoh: GBK Senayan"
-                />
-              </Field>
-              <Field label="Kota" htmlFor="quick-venue-city">
-                <Input
-                  id="quick-venue-city"
-                  value={newVenueCity}
-                  onChange={(e) => setNewVenueCity(e.target.value)}
-                  placeholder="Jakarta"
-                />
-              </Field>
-              <Field label="Skala 3D Venue" htmlFor="quick-venue-template">
-                <Select
-                  id="quick-venue-template"
-                  value={newVenueTemplate}
-                  onChange={(e) => setNewVenueTemplate(e.target.value as EventCategory)}
-                >
-                  {VENUE_TEMPLATE_ORDER.map((slug) => (
-                    <option key={slug} value={slug}>
-                      {VENUE_LAYOUTS[slug].scaleLabel}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-
-            <Field label="Alamat lengkap" htmlFor="quick-venue-address">
-              <Input
-                id="quick-venue-address"
-                value={newVenueAddress}
-                onChange={(e) => setNewVenueAddress(e.target.value)}
-                placeholder="Jl. Pintu Satu Senayan, Gelora, Jakarta Pusat"
-              />
-            </Field>
-
-            <VenueMapPicker
-              lat={newVenueLat}
-              lng={newVenueLng}
-              label={newVenueName || "Lokasi Event"}
-              onChange={(lat, lng) => {
-                setNewVenueLat(lat);
-                setNewVenueLng(lng);
-              }}
-            />
-
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="navy"
-                size="sm"
-                disabled={creatingVenue}
-                onClick={() => void handleQuickCreateVenue()}
-              >
-                <MapPin className="h-3.5 w-3.5" />
-                {creatingVenue ? "Menyimpan lokasi…" : "Simpan & Pilih Lokasi Ini"}
-              </Button>
-            </div>
-          </div>
-        )}
+        <p className="text-xs text-muted">
+          Belum ada venue yang sesuai? Siapkan lokasi, pin peta Leaflet, dan skala 3D terlebih
+          dahulu di{" "}
+          <Link href="/organizer/venues" className="font-semibold text-navy-900 underline">
+            menu Venue EO
+          </Link>
+          .
+        </p>
 
         {(() => {
           const selectedVenue = venues.find((v) => v.id === venueId);
-          const selectedCat = categories.find((c) => String(c.id) === categoryId);
-          const fallbackSlug = (selectedCat?.slug as EventCategory | undefined) ?? "konser";
-          const template: EventCategory = selectedVenue?.layout_template ?? fallbackSlug;
+          if (!selectedVenue) return null;
+          const tpl = selectedVenue.layout_template
+            ? VENUE_LAYOUTS[selectedVenue.layout_template]
+            : undefined;
           return (
-            <div className="space-y-4">
-              {selectedVenue && (
-                <div className="space-y-2.5 rounded-2xl border border-line bg-canvas/60 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-900">
-                        <MapPin className="h-3.5 w-3.5 text-gold-600" />
-                        Lokasi Terpilih: {selectedVenue.name} ({selectedVenue.city})
-                      </div>
-                      <p className="mt-0.5 text-xs text-muted">{selectedVenue.address}</p>
-                    </div>
-                    {selectedVenue.capacity && (
-                      <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-navy-900 shadow-2xs">
-                        Kapasitas {selectedVenue.capacity.toLocaleString("id-ID")} tiket
-                      </span>
-                    )}
+            <div className="space-y-2.5 rounded-2xl border border-line bg-canvas/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-900">
+                    <MapPin className="h-3.5 w-3.5 text-gold-600" />
+                    Lokasi Terpilih: {selectedVenue.name} ({selectedVenue.city})
                   </div>
-                  {typeof selectedVenue.latitude === "number" &&
-                    typeof selectedVenue.longitude === "number" && (
-                      <VenueMapPicker
-                        lat={selectedVenue.latitude}
-                        lng={selectedVenue.longitude}
-                        label={selectedVenue.name}
-                        readOnly
-                        heightClass="h-44"
-                      />
-                    )}
+                  <p className="mt-0.5 text-xs text-muted">{selectedVenue.address}</p>
+                  {tpl && (
+                    <p className="mt-1 text-[11px] font-semibold text-navy-800">
+                      Skala 3D: {tpl.scaleLabel} · {tpl.seatingModeLabel}
+                    </p>
+                  )}
                 </div>
-              )}
-
-              <VenueLayoutSummaryCard
-                template={template}
-                venueName={selectedVenue?.name || title || undefined}
-                tickets={event?.ticketTypes}
-                compact
-              />
+                {selectedVenue.capacity && (
+                  <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-navy-900 shadow-2xs">
+                    Kapasitas {selectedVenue.capacity.toLocaleString("id-ID")} tiket
+                  </span>
+                )}
+              </div>
+              {typeof selectedVenue.latitude === "number" &&
+                typeof selectedVenue.longitude === "number" && (
+                  <VenueMapPicker
+                    lat={selectedVenue.latitude}
+                    lng={selectedVenue.longitude}
+                    label={selectedVenue.name}
+                    readOnly
+                    heightClass="h-44"
+                  />
+                )}
             </div>
           );
         })()}

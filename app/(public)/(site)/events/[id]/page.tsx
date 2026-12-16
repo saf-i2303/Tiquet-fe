@@ -4,14 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   ArrowRight,
-  Building2,
   CalendarDays,
   Check,
   Clock,
   MapPin,
   ShieldCheck,
   Star,
-  Ticket,
 } from "lucide-react";
 import { CategoryIcon } from "@/components/event/category-icon";
 import { EventDetailTabs } from "@/components/event/event-detail-tabs";
@@ -57,74 +55,134 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
   const hasReviews = (event.reviewCount ?? 0) > 0;
 
   return (
-    <main className="page-container py-6">
-      <nav className="flex flex-wrap items-center gap-1.5 text-sm text-muted" aria-label="Breadcrumb">
-        <Link href="/" className="hover:text-navy-900">
-          Beranda
-        </Link>
-        <span>/</span>
-        <Link href="/events" className="hover:text-navy-900">
-          Events
-        </Link>
-        <span>/</span>
-        <Link href={`/events?category=${event.category}`} className="hover:text-navy-900">
-          {meta.label}
-        </Link>
-      </nav>
-
-      <section className="card mt-4 overflow-hidden">
-        <div
-          className={`relative grid min-h-56 place-items-center bg-gradient-to-br px-6 py-10 text-center ${meta.gradient}`}
-        >
-          {event.imageUrl && (
-            <>
-              <Image
-                src={event.imageUrl}
-                alt={`Promo ${event.title}`}
-                fill
-                priority
-                sizes="(max-width: 1024px) 100vw, 70vw"
-                className="object-cover"
-              />
-              <div aria-hidden="true" className="absolute inset-0 bg-navy-950/65" />
-            </>
-          )}
-          <div className="relative">
-            <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white ring-1 ring-white/25">
-              {meta.label}
-            </span>
-            <CategoryIcon
-              category={event.category}
-              className="mx-auto mt-4 h-8 w-8 text-gold-300"
-              strokeWidth={1.5}
+    <main className="pb-12">
+      {/* Full-Bleed Blurred Hero Band matching modern ticketing reference */}
+      <section className="relative overflow-hidden bg-navy-950 text-white">
+        {event.imageUrl ? (
+          <>
+            <Image
+              src={event.imageUrl}
+              alt=""
+              fill
+              priority
+              sizes="100vw"
+              aria-hidden="true"
+              className="scale-110 object-cover opacity-70 blur-2xl"
             />
-            <h1 className="type-page mx-auto mt-3 max-w-3xl text-white">
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-navy-950/88 via-navy-950/68 to-navy-950/80"
+            />
+          </>
+        ) : (
+          <div
+            aria-hidden="true"
+            className={`absolute inset-0 bg-gradient-to-br opacity-90 ${meta.gradient}`}
+          />
+        )}
+
+        <div className="page-container relative grid items-end gap-6 pt-6 lg:grid-cols-[1fr_360px]">
+          {/* Left: Event Info */}
+          <div className="pb-7">
+            <nav
+              className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-white/70"
+              aria-label="Breadcrumb"
+            >
+              <Link href="/" className="transition hover:text-white">
+                Beranda
+              </Link>
+              <span>/</span>
+              <Link href="/events" className="transition hover:text-white">
+                Events
+              </Link>
+              <span>/</span>
+              <Link
+                href={`/events?category=${event.category}`}
+                className="transition hover:text-white"
+              >
+                {meta.label}
+              </Link>
+            </nav>
+
+            <h1 className="mt-3 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
               {event.title}
             </h1>
-            <p className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-white/80">
-              <span className="flex items-center gap-1.5">
-                <Star className="h-3.5 w-3.5 fill-gold-400 text-gold-400" />
-                {hasReviews
-                  ? `${event.rating.toFixed(1)} (${event.reviewCount} ulasan)`
-                  : "Belum ada ulasan"}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Building2 className="h-3.5 w-3.5" /> {event.organizerName}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Ticket className="h-3.5 w-3.5" /> {event.totalSold.toLocaleString("id-ID")} tiket
-                terjual
-              </span>
-            </p>
+
+            <ul className="mt-4 space-y-2 text-sm text-white/90">
+              <li className="flex items-center gap-2.5">
+                <MapPin className="h-4 w-4 shrink-0 text-white/80" aria-hidden="true" />
+                <span className="font-medium">
+                  {event.venue}
+                  {event.city ? `, ${event.city}` : ""}
+                </span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <CalendarDays className="h-4 w-4 shrink-0 text-white/80" aria-hidden="true" />
+                <span className="font-medium">
+                  {formatDate(event.date, {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}
+                  , {formatTime(event.date)}
+                  {event.endDate ? ` - ${formatTime(event.endDate)}` : ""} WIB
+                </span>
+              </li>
+              <li className="flex flex-wrap items-center gap-2.5">
+                <CategoryIcon
+                  category={event.category}
+                  className="h-4 w-4 shrink-0 text-white/80"
+                  strokeWidth={1.75}
+                />
+                <span className="font-medium">
+                  {meta.label} · Musik · {event.organizerName}
+                </span>
+                {hasReviews && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold text-gold-300">
+                    <Star className="h-3 w-3 fill-gold-400 text-gold-400" />
+                    {event.rating.toFixed(1)} ({event.reviewCount})
+                  </span>
+                )}
+              </li>
+            </ul>
+          </div>
+
+          {/* Right: Sharp 16:9 Banner Poster flush with bottom edge */}
+          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-t-2xl border border-b-0 border-white/20 bg-navy-900 shadow-2xl">
+            {event.imageUrl ? (
+              <Image
+                src={event.imageUrl}
+                alt={`Poster ${event.title}`}
+                fill
+                priority
+                sizes="(max-width: 1024px) 100vw, 360px"
+                className="object-cover"
+              />
+            ) : (
+              <div
+                className={`flex h-full w-full flex-col items-center justify-center bg-gradient-to-br p-6 text-center ${meta.gradient}`}
+              >
+                <CategoryIcon
+                  category={event.category}
+                  className="h-10 w-10 text-gold-300"
+                  strokeWidth={1.5}
+                />
+                <span className="mt-2 text-xs font-bold uppercase tracking-wider text-white/85">
+                  {meta.label}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      <EventDetailTabs />
+      {/* Main Content + Seamlessly Connected Right Purchase Card */}
+      <div className="page-container">
+        <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+          <div className="min-w-0 space-y-6">
+            <EventDetailTabs />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
-          <div id="deskripsi" className="scroll-mt-36">
+            <div id="deskripsi" className="scroll-mt-36">
             <Card className="p-5">
               <CardHeader title="Tentang event" />
             <p className="body-copy mt-3 text-navy-800">{event.description}</p>
@@ -287,61 +345,74 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
           </div>
         </div>
 
-        <aside className="space-y-6 lg:sticky lg:top-24 lg:h-fit">
-          <Card className="p-5">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Harga mulai
-            </div>
-            <Price value={event.minPrice} className="mt-1 block text-3xl" />
-            <div className="mt-4">
-              <Progress
-                value={event.totalSold}
-                total={event.totalQuota}
-                label="Tiket terjual"
+          <aside className="space-y-6 lg:sticky lg:top-24 lg:h-fit">
+            {/* Connected bottom half of the hero poster card */}
+            <div className="rounded-b-2xl border border-t-0 border-line bg-surface p-5 shadow-md">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-muted">Harga mulai dari</div>
+                  <Price
+                    value={event.minPrice}
+                    className="mt-0.5 block text-xl font-extrabold text-navy-900"
+                  />
+                </div>
+                <ButtonLink
+                  href={`/events/${event.id}/tickets`}
+                  className="shrink-0 px-5 font-bold shadow-sm"
+                >
+                  Beli Tiket <ArrowRight className="h-4 w-4" />
+                </ButtonLink>
+              </div>
+
+              <div className="mt-4 border-t border-line pt-4">
+                <Progress
+                  value={event.totalSold}
+                  total={event.totalQuota}
+                  label="Tiket terjual"
+                />
+              </div>
+
+              <Venue3DTrigger
+                eventId={event.id}
+                eventTitle={event.title}
+                category={venueTemplate}
+                ticketTypes={event.ticketTypes}
+                className="mt-3 w-full justify-center"
+              />
+
+              <BenefitList
+                items={[
+                  "Tiket resmi & e-ticket instan",
+                  "Pembayaran aman & terenkripsi",
+                  "Informasi event selalu terpantau",
+                ]}
+                itemClassName="text-xs"
+                iconClassName="h-3.5 w-3.5"
               />
             </div>
-            <ButtonLink href={`/events/${event.id}/tickets`} className="mt-4 w-full">
-              Pilih Tiket <ArrowRight className="h-4 w-4" />
-            </ButtonLink>
-            <Venue3DTrigger
-              eventId={event.id}
-              eventTitle={event.title}
-              category={venueTemplate}
-              ticketTypes={event.ticketTypes}
-              className="mt-2.5 w-full justify-center"
-            />
-            <BenefitList
-              items={[
-                "Tiket resmi & e-ticket instan",
-                "Pembayaran aman & terenkripsi",
-                "Informasi event selalu terpantau",
-              ]}
-              itemClassName="text-xs"
-              iconClassName="h-3.5 w-3.5"
-            />
-          </Card>
 
-          <Card className="p-5">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted">
-              Diselenggarakan oleh
-            </div>
-            <div className="mt-3 flex items-center gap-3">
-              <Avatar name={event.organizerName} />
-              <div className="min-w-0">
-                <div className="truncate font-semibold text-navy-900">{event.organizerName}</div>
-                <div className="text-xs text-muted">Organizer terverifikasi</div>
+            <Card className="p-5 shadow-sm">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
+                Diselenggarakan oleh
               </div>
-            </div>
-            <ButtonLink
-              href={`/events?q=${encodeURIComponent(event.organizerName)}`}
-              variant="outline"
-              size="sm"
-              className="mt-4 w-full"
-            >
-              Lihat event lainnya
-            </ButtonLink>
-          </Card>
-        </aside>
+              <div className="mt-3 flex items-center gap-3">
+                <Avatar name={event.organizerName} />
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-navy-900">{event.organizerName}</div>
+                  <div className="text-xs text-muted">Organizer terverifikasi</div>
+                </div>
+              </div>
+              <ButtonLink
+                href={`/events?q=${encodeURIComponent(event.organizerName)}`}
+                variant="outline"
+                size="sm"
+                className="mt-4 w-full"
+              >
+                Lihat event lainnya
+              </ButtonLink>
+            </Card>
+          </aside>
+        </div>
       </div>
     </main>
   );

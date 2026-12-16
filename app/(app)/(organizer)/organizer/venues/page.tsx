@@ -154,7 +154,7 @@ export default function OrganizerVenuesPage() {
       <PageHeader
         kicker="Lokasi acara"
         title="Venue"
-        subtitle="Kelola daftar venue, pin peta lokasi, skala layout 3D, serta harga default per zona."
+        subtitle="Kelola daftar venue, pin peta lokasi, skala layout 3D, serta kapasitas fisik per zona."
         action={
           activeTab === "list" ? (
             <Button
@@ -462,8 +462,8 @@ export default function OrganizerVenuesPage() {
             {/* Right Column: 6-Scale 3D Template + Zone Pricing & Quotas */}
             <Card className="space-y-5 p-5 shadow-md sm:p-6">
               <CardHeader
-                title="2. Skala 3D &amp; Harga per Zona Tetap"
-                description="Pilih skala venue agar denah 3D akurat, lalu atur harga default &amp; kuota tiket tiap zona."
+                title="2. Skala 3D &amp; Kapasitas Fisik per Zona"
+                description="Pilih skala venue agar denah 3D akurat, lalu atur kapasitas fisik tiap zona. Harga tiket diatur pada masing-masing event."
               />
 
               <VenueLayoutPicker

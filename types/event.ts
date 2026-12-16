@@ -32,6 +32,15 @@ export interface Event {
   venueLat?: number;
   venueLng?: number;
   venueAccessInfo?: string;
+  venueZoneDefaults?: Array<{
+    code: string;
+    name: string;
+    kind: "seated" | "standing";
+    gate: string;
+    price: number;
+    quota: number;
+    description?: string;
+  }>;
   address: string;
   date: string;
   endDate?: string;

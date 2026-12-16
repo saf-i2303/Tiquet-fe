@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
-import { Banknote, Clock, Eye, Landmark, Wallet, X } from "lucide-react";
+import { Banknote, Clock, Eye, Landmark, ReceiptText, Wallet, X } from "lucide-react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { PayoutRequestForm } from "@/components/organizer/payout-request-form";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -22,9 +22,17 @@ import {
   getOrganizer,
   getOrganizerPayoutById,
   getOrganizerPayouts,
+  getOrganizerPayoutSummary,
   type OrganizerPayoutRecord,
+  type OrganizerPayoutSummary,
 } from "@/services/organizerServices";
 import type { Organizer } from "@/types/organizer";
+
+function maskAccountNumber(accountNumber: string): string {
+  const digits = accountNumber.trim();
+  if (digits.length <= 4) return digits;
+  return `•••• •••• ${digits.slice(-4)}`;
+}
 
 export default function OrganizerPayoutsPage({
   searchParams,
@@ -35,6 +43,7 @@ export default function OrganizerPayoutsPage({
   const { user, isLoading } = useAuth();
   const [organizer, setOrganizer] = useState<Organizer | undefined>();
   const [payouts, setPayouts] = useState<OrganizerPayoutRecord[]>([]);
+  const [summary, setSummary] = useState<OrganizerPayoutSummary | undefined>();
   const [selectedPayout, setSelectedPayout] = useState<OrganizerPayoutRecord | null>(null);
   const [loadingDetailId, setLoadingDetailId] = useState("");
   const [isDataLoading, setIsDataLoading] = useState(true);
@@ -47,16 +56,19 @@ export default function OrganizerPayoutsPage({
     Promise.all([
       getOrganizer(organizerId),
       getOrganizerPayouts(organizerId).catch(() => [] as OrganizerPayoutRecord[]),
+      getOrganizerPayoutSummary().catch(() => undefined),
     ])
-      .then(([profile, payoutList]) => {
+      .then(([profile, payoutList, summaryData]) => {
         if (!active) return;
         setOrganizer(profile);
         setPayouts(payoutList);
+        setSummary(summaryData);
       })
       .catch(() => {
         if (!active) return;
         setOrganizer(undefined);
         setPayouts([]);
+        setSummary(undefined);
       })
       .finally(() => {
         if (active) setIsDataLoading(false);
@@ -75,7 +87,7 @@ export default function OrganizerPayoutsPage({
         <PageHeader
           kicker="Keuangan"
           title="Pencairan dana"
-          subtitle="Ajukan pencairan pendapatan event dan pantau status transfernya."
+          subtitle="Ajukan pencairan pendapatan tiket dan pantau status transfernya."
         />
         <Alert tone="danger" className="mb-5">
           Data organizer belum tersedia. Lengkapi profil organizer terlebih dahulu.
@@ -97,25 +109,32 @@ export default function OrganizerPayoutsPage({
     }
   }
 
-  const settled = payouts
-    .filter((payout) => payout.status === "paid" || payout.status === "processing")
+  const fallbackReserved = payouts
+    .filter((payout) => payout.status === "paid" || payout.status === "processing" || payout.status === "pending")
     .reduce((total, payout) => total + payout.amount, 0);
-  const available = Math.max(0, organizer.revenue - settled);
-  const pendingAmount = payouts
-    .filter((payout) => payout.status === "pending")
-    .reduce((total, payout) => total + payout.amount, 0);
-  const totalPaid = payouts
-    .filter((payout) => payout.status === "paid")
-    .reduce((total, payout) => total + payout.net, 0);
+
+  const netTicketSales = summary?.net_ticket_sales ?? organizer.revenue;
+  const available = summary?.available_balance ?? Math.max(0, netTicketSales - fallbackReserved);
+  const pendingAmount =
+    summary?.pending_payouts ??
+    payouts
+      .filter((payout) => payout.status === "pending" || payout.status === "processing")
+      .reduce((total, payout) => total + payout.amount, 0);
+  const totalPaid =
+    summary?.paid_payouts ??
+    payouts
+      .filter((payout) => payout.status === "paid")
+      .reduce((total, payout) => total + payout.net, 0);
 
   const sorted = [...payouts].sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+  const latestPayout = sorted[0];
 
   return (
     <main className="section-stack">
       <PageHeader
         kicker="Keuangan"
         title="Pencairan dana"
-        subtitle="Ajukan pencairan pendapatan event dan pantau status transfernya."
+        subtitle="Ajukan pencairan pendapatan tiket hak EO dan pantau status transfernya."
       />
 
       {requested && (
@@ -133,39 +152,44 @@ export default function OrganizerPayoutsPage({
         <StatTile
           label="Saldo tersedia"
           value={<Price value={available} />}
-          hint="Siap diajukan pencairan"
+          hint="Hak tiket EO siap dicairkan"
           icon={<Wallet className="h-4 w-4" />}
           tone="green"
         />
         <StatTile
-          label="Total pendapatan"
-          value={<Price value={organizer.revenue} />}
-          hint="Sejak bergabung"
+          label="Pendapatan tiket EO"
+          value={<Price value={netTicketSales} />}
+          hint="Di luar pajak & biaya platform"
           icon={<Banknote className="h-4 w-4" />}
         />
         <StatTile
           label="Sedang diproses"
           value={<Price value={pendingAmount} />}
-          hint="Menunggu approval"
+          hint="Menunggu approval / transfer"
           icon={<Clock className="h-4 w-4" />}
           tone="gold"
         />
         <StatTile
           label="Sudah dicairkan"
           value={<Price value={totalPaid} />}
-          hint="Setelah biaya 3%"
+          hint="Cair 100% tanpa potongan (0%)"
           icon={<Landmark className="h-4 w-4" />}
           tone="blue"
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="section-stack">
           <PayoutRequestForm
             available={available}
             onCreated={(created) => {
               setPayouts((current) => [created, ...current.filter((p) => p.id !== created.id)]);
               setSelectedPayout(created);
+              getOrganizerPayoutSummary()
+                .then((fresh) => {
+                  if (fresh) setSummary(fresh);
+                })
+                .catch(() => undefined);
             }}
           />
 
@@ -191,13 +215,13 @@ export default function OrganizerPayoutsPage({
               />
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2 rounded-control border border-line bg-canvas p-4">
-                  <SummaryRow label="Nominal">
+                  <SummaryRow label="Nominal diajukan">
                     <Price value={selectedPayout.amount} />
                   </SummaryRow>
-                  <SummaryRow label="Biaya">
+                  <SummaryRow label="Potongan pencairan">
                     <Price value={selectedPayout.fee} />
                   </SummaryRow>
-                  <SummaryRow label="Diterima">
+                  <SummaryRow label="Diterima EO">
                     <Price value={selectedPayout.net} />
                   </SummaryRow>
                   <SummaryRow label="Diajukan">
@@ -243,19 +267,18 @@ export default function OrganizerPayoutsPage({
                 <EmptyState
                   icon={<Wallet className="h-6 w-6" />}
                   title="Belum ada pencairan"
-                  description="Pengajuan pertama bisa dilakukan setelah event pertama kamu selesai."
+                  description="Pengajuan pertama bisa dilakukan setelah ada transaksi tiket berstatus lunas."
                 />
               </div>
             ) : (
               <TableShell>
-                <table className="w-full min-w-[760px]">
+                <table className="w-full min-w-[680px]">
                   <thead className="bg-surface">
                     <tr>
                       <th className="th">ID</th>
                       <th className="th">Periode</th>
-                      <th className="th">Nominal</th>
-                      <th className="th">Biaya</th>
-                      <th className="th">Diterima</th>
+                      <th className="th">Rekening</th>
+                      <th className="th">Nominal cair</th>
                       <th className="th">Status</th>
                       <th className="th">Diajukan</th>
                       <th className="th text-right">Aksi</th>
@@ -268,13 +291,10 @@ export default function OrganizerPayoutsPage({
                         <td className="td text-sm">
                           {formatDate(payout.period, { month: "long", year: "numeric" })}
                         </td>
-                        <td className="td">
-                          <Price value={payout.amount} />
-                        </td>
                         <td className="td text-xs text-muted">
-                          -<Price value={payout.fee} className="text-xs" />
+                          {payout.bankName} · {maskAccountNumber(payout.bankAccountNumber)}
                         </td>
-                        <td className="td">
+                        <td className="td font-semibold">
                           <Price value={payout.net} />
                         </td>
                         <td className="td">
@@ -309,29 +329,76 @@ export default function OrganizerPayoutsPage({
             <CardHeader
               title={
                 <span className="flex items-center gap-2">
-                  <Landmark className="h-4 w-4 text-navy-600" /> Rekening penerima
+                  <ReceiptText className="h-4 w-4 text-navy-600" /> Rincian pembagian dana
                 </span>
               }
             />
-            <div className="mt-3 space-y-2 rounded-control border border-line bg-canvas p-4">
-              <SummaryRow label="Bank">BCA</SummaryRow>
-              <SummaryRow label="Nomor rekening" className="font-mono">
-                •••• •••• 4821
+            <div className="mt-3 space-y-2 rounded-control border border-line bg-canvas p-4 text-xs">
+              <SummaryRow label="Total dibayar pembeli">
+                <Price value={summary?.gross_buyer_paid ?? organizer.revenue} />
               </SummaryRow>
-              <SummaryRow label="Atas nama">{organizer.ownerName}</SummaryRow>
+              <SummaryRow label="Pajak hiburan (PBJT 10%)">
+                <span className="text-muted">
+                  -<Price value={summary?.tax_total ?? 0} />
+                </span>
+              </SummaryRow>
+              <SummaryRow label="Biaya platform (Rp5.000/trx)">
+                <span className="text-muted">
+                  -<Price value={summary?.platform_fee_total ?? 0} />
+                </span>
+              </SummaryRow>
+              {(summary?.discount_total ?? 0) > 0 && (
+                <SummaryRow label="Diskon voucher">
+                  <span className="text-muted">
+                    -<Price value={summary?.discount_total ?? 0} />
+                  </span>
+                </SummaryRow>
+              )}
+              <div className="border-t border-line pt-2">
+                <SummaryRow label="Hak penjualan tiket EO">
+                  <span className="font-semibold text-navy-900">
+                    <Price value={netTicketSales} />
+                  </span>
+                </SummaryRow>
+              </div>
             </div>
-            <p className="body-copy mt-3 text-xs text-muted">
-              Ubah rekening melalui tim support dengan melampirkan dokumen kepemilikan rekening.
+            <p className="mt-3 text-xs leading-relaxed text-muted">
+              Pajak hiburan 10% dan biaya platform Rp5.000 ditanggung pembeli saat checkout sehingga
+              otomatis terpisah dari saldo hak EO.
             </p>
           </Card>
 
+          {latestPayout && (
+            <Card className="p-5">
+              <CardHeader
+                title={
+                  <span className="flex items-center gap-2">
+                    <Landmark className="h-4 w-4 text-navy-600" /> Rekening terakhir
+                  </span>
+                }
+              />
+              <div className="mt-3 space-y-2 rounded-control border border-line bg-canvas p-4 text-xs">
+                <SummaryRow label="Bank">{latestPayout.bankName}</SummaryRow>
+                <SummaryRow label="Nomor rekening" className="font-mono">
+                  {maskAccountNumber(latestPayout.bankAccountNumber)}
+                </SummaryRow>
+                <SummaryRow label="Atas nama">{latestPayout.accountName}</SummaryRow>
+              </div>
+            </Card>
+          )}
+
           <Card className="p-5">
             <CardHeader title="Ketentuan pencairan" />
-            <ul className="mt-2 space-y-1.5 text-xs text-muted">
-              <li>Minimal pencairan Rp100.000.</li>
-              <li>Biaya transfer platform 3% dari nominal.</li>
-              <li>Diproses maksimal 3 hari kerja setelah disetujui.</li>
-              <li>Dana hanya bisa dicairkan dari event yang sudah berjalan.</li>
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-muted">
+              <li>Pajak hiburan 10% &amp; biaya platform Rp5.000 sudah dipungut dari pembeli saat checkout.</li>
+              <li>Pencairan saldo hak EO tidak dikenakan potongan tambahan (0%).</li>
+              <li>Diproses maksimal 3 hari kerja setelah disetujui admin.</li>
+              <li>Pastikan nama bank, nomor rekening, dan nama pemilik rekening sudah sesuai.</li>
+              <li>
+                <span className="font-medium text-navy-900">Mode demo:</span> pencairan dapat
+                langsung diajukan dari transaksi berstatus lunas tanpa menunggu konser selesai
+                (pada operasional penuh, pencairan umumnya dibuka H+1 setelah event berakhir).
+              </li>
             </ul>
           </Card>
         </aside>
