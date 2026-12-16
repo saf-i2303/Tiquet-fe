@@ -3,7 +3,14 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ImagePlus, Save } from "lucide-react";
+import { ImagePlus, MapPin, Plus, Save, X } from "lucide-react";
+import {
+  buildDefaultZonePricing,
+  VenueLayoutSummaryCard,
+  VENUE_TEMPLATE_ORDER,
+} from "@/components/organizer/venue-layout-picker";
+import { VenueMapPicker } from "@/components/organizer/venue-map-picker";
+import { useOrganizerProfile } from "@/components/providers/organizer-profile-context";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -22,8 +29,9 @@ import {
   uploadEventBanner,
   type ApiCategory,
 } from "@/services/eventServices";
-import { listVenues, type VenueRecord } from "@/services/venueServices";
-import type { Event, EventWithStats } from "@/types/event";
+import { createVenue, listVenues, type VenueRecord } from "@/services/venueServices";
+import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
+import type { Event, EventCategory, EventWithStats } from "@/types/event";
 
 export function EventForm({
   event,
@@ -33,6 +41,8 @@ export function EventForm({
   onSaved?: () => void;
 }) {
   const router = useRouter();
+  const { profile } = useOrganizerProfile();
+  const isVerified = profile?.verification_status === "verified";
   const [currentEventId, setCurrentEventId] = useState(event?.id);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
@@ -54,7 +64,56 @@ export function EventForm({
   const [errorMsg, setErrorMsg] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  // Inline quick-create venue with Leaflet map directly inside the Event form
+  const [showQuickVenue, setShowQuickVenue] = useState(false);
+  const [newVenueName, setNewVenueName] = useState("");
+  const [newVenueCity, setNewVenueCity] = useState("Jakarta");
+  const [newVenueAddress, setNewVenueAddress] = useState("");
+  const [newVenueTemplate, setNewVenueTemplate] = useState<EventCategory>("konser");
+  const [newVenueLat, setNewVenueLat] = useState(-6.2186);
+  const [newVenueLng, setNewVenueLng] = useState(106.8025);
+  const [creatingVenue, setCreatingVenue] = useState(false);
+  const [quickVenueError, setQuickVenueError] = useState("");
+
+  async function handleQuickCreateVenue() {
+    if (creatingVenue) return;
+    setQuickVenueError("");
+    const vName = newVenueName.trim();
+    const vCity = newVenueCity.trim();
+    const vAddr = newVenueAddress.trim();
+    if (vName.length < 2 || vCity.length < 2 || vAddr.length < 5) {
+      setQuickVenueError("Nama venue (min. 2), kota (min. 2), dan alamat (min. 5 karakter) wajib diisi.");
+      return;
+    }
+    setCreatingVenue(true);
+    try {
+      const zones = buildDefaultZonePricing(newVenueTemplate);
+      const totalCap = zones.reduce((sum, z) => sum + z.quota, 0);
+      const created = await createVenue({
+        name: vName,
+        city: vCity,
+        address: vAddr,
+        capacity: totalCap,
+        layout_template: newVenueTemplate,
+        latitude: newVenueLat,
+        longitude: newVenueLng,
+        access_info: VENUE_LAYOUTS[newVenueTemplate].defaultAccessInfo,
+        zone_defaults: zones,
+      });
+      setVenues((prev) => [created, ...prev]);
+      setVenueId(created.id);
+      setShowQuickVenue(false);
+      setNewVenueName("");
+      setNewVenueAddress("");
+    } catch (err) {
+      setQuickVenueError(getApiErrorMessage(err, "Gagal menambahkan venue baru."));
+    } finally {
+      setCreatingVenue(false);
+    }
+  }
+
   const isPublished = event?.status === "published";
+  const hasTickets = Boolean(event && event.ticketTypes.length > 0);
 
   useEffect(() => {
     let active = true;
@@ -67,15 +126,15 @@ export function EventForm({
         setCategories(cats);
         setVenues(venueList);
 
-        if (cats.length > 0) {
-          const matchedCat = event
-            ? cats.find(
-                (item) =>
-                  item.slug.toLowerCase() === event.category.toLowerCase() ||
-                  item.name.toLowerCase() === event.category.toLowerCase(),
-              )
-            : undefined;
-          setCategoryId((prev) => prev || String(matchedCat?.id ?? cats[0].id));
+        if (cats.length > 0 && event) {
+          const matchedCat = cats.find(
+            (item) =>
+              item.slug.toLowerCase() === event.category.toLowerCase() ||
+              item.name.toLowerCase() === event.category.toLowerCase(),
+          );
+          if (matchedCat) {
+            setCategoryId((prev) => prev || String(matchedCat.id));
+          }
         }
 
         if (event?.venue && venueList.length > 0) {
@@ -114,7 +173,7 @@ export function EventForm({
     }
     const parsedCategoryId = Number(categoryId);
     if (!Number.isInteger(parsedCategoryId) || parsedCategoryId < 1) {
-      nextFieldErrors.category_id = "Pilih kategori event terlebih dahulu.";
+      nextFieldErrors.category_id = "Pilih kategori konser terlebih dahulu.";
     }
     if (!startAt) {
       nextFieldErrors.start_at = "Waktu mulai wajib diisi.";
@@ -125,15 +184,20 @@ export function EventForm({
       nextFieldErrors.end_at = "Waktu selesai harus lebih akhir dari waktu mulai.";
     }
     if (status === "pending" && !venueId) {
-      nextFieldErrors.venue_id = "Venue wajib dipilih sebelum mengajukan moderasi.";
+      nextFieldErrors.venue_id = "Venue wajib dipilih sebelum mengajukan tayang.";
     }
     if (status === "pending" && !description.trim()) {
-      nextFieldErrors.description = "Deskripsi wajib diisi sebelum mengajukan moderasi.";
+      nextFieldErrors.description = "Deskripsi event wajib diisi sebelum mengajukan tayang.";
+    }
+    if (status === "pending" && !hasTickets) {
+      nextFieldErrors.tickets =
+        "Event belum bisa diajukan tayang karena belum memiliki kategori tiket. Simpan sebagai draft dulu, lalu tambahkan minimal 1 kategori tiket.";
     }
 
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors);
-      setErrorMsg("Periksa kembali isian form yang ditandai.");
+      const missingSummary = Object.values(nextFieldErrors).join(" ");
+      setErrorMsg(missingSummary || "Periksa kembali isian form yang ditandai.");
       return;
     }
 
@@ -184,6 +248,8 @@ export function EventForm({
 
       if (onSaved) {
         onSaved();
+      } else if (!event) {
+        router.push(`/organizer/events/${saved.id}/tickets`);
       } else {
         router.push(`/organizer/events/${saved.id}`);
       }
@@ -193,8 +259,11 @@ export function EventForm({
         const parsed = getFieldErrors(error.payload?.details);
         if (Object.keys(parsed).length > 0) {
           setFieldErrors(parsed);
+          const detailMessages = Object.values(parsed).join(" ");
+          setErrorMsg(detailMessages || getApiErrorMessage(error, "Gagal menyimpan event."));
+        } else {
+          setErrorMsg(getApiErrorMessage(error, "Gagal menyimpan event."));
         }
-        setErrorMsg(getApiErrorMessage(error, "Gagal menyimpan event."));
       } else {
         setErrorMsg(error instanceof Error ? error.message : "Gagal menyimpan event.");
       }
@@ -265,7 +334,7 @@ export function EventForm({
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Kategori event" htmlFor="category_id" error={fieldErrors.category_id}>
+          <Field label="Kategori konser" htmlFor="category_id" error={fieldErrors.category_id}>
             <Select
               id="category_id"
               name="category_id"
@@ -275,14 +344,17 @@ export function EventForm({
             >
               {categories.length === 0 ? (
                 <option value="">
-                  {loadingOptions ? "Memuat kategori…" : "Kategori tidak tersedia"}
+                  {loadingOptions ? "Memuat kategori konser…" : "Kategori tidak tersedia"}
                 </option>
               ) : (
-                categories.map((cat) => (
-                  <option key={cat.id} value={String(cat.id)}>
-                    {cat.name}
-                  </option>
-                ))
+                <>
+                  <option value="">— Pilih kategori konser —</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={String(cat.id)}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </>
               )}
             </Select>
           </Field>
@@ -314,13 +386,157 @@ export function EventForm({
           </Field>
         </div>
 
-        <p className="text-xs text-muted">
-          Butuh venue baru?{" "}
-          <Link href="/organizer/venues" className="font-semibold text-navy-900 underline">
-            Kelola daftar venue EO
-          </Link>
-          .
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <span>
+            Ingin atur harga default per zona atau edit detail venue?{" "}
+            <Link href="/organizer/venues" className="font-semibold text-navy-900 underline">
+              Buka menu Venue EO
+            </Link>
+            .
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setShowQuickVenue((prev) => !prev);
+              setQuickVenueError("");
+            }}
+          >
+            {showQuickVenue ? (
+              <>
+                <X className="h-3.5 w-3.5" /> Tutup Peta Tambah Lokasi
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" /> Pin Lokasi Baru (Leaflet)
+              </>
+            )}
+          </Button>
+        </div>
+
+        {showQuickVenue && (
+          <div className="space-y-4 rounded-2xl border border-gold-500/40 bg-canvas/70 p-4 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-navy-900">
+                <MapPin className="h-3.5 w-3.5 text-gold-600" />
+                Tambah Lokasi Venue dengan Peta Leaflet
+              </span>
+            </div>
+
+            {quickVenueError && <Alert tone="danger">{quickVenueError}</Alert>}
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Nama venue" htmlFor="quick-venue-name">
+                <Input
+                  id="quick-venue-name"
+                  value={newVenueName}
+                  onChange={(e) => setNewVenueName(e.target.value)}
+                  placeholder="Contoh: GBK Senayan"
+                />
+              </Field>
+              <Field label="Kota" htmlFor="quick-venue-city">
+                <Input
+                  id="quick-venue-city"
+                  value={newVenueCity}
+                  onChange={(e) => setNewVenueCity(e.target.value)}
+                  placeholder="Jakarta"
+                />
+              </Field>
+              <Field label="Skala 3D Venue" htmlFor="quick-venue-template">
+                <Select
+                  id="quick-venue-template"
+                  value={newVenueTemplate}
+                  onChange={(e) => setNewVenueTemplate(e.target.value as EventCategory)}
+                >
+                  {VENUE_TEMPLATE_ORDER.map((slug) => (
+                    <option key={slug} value={slug}>
+                      {VENUE_LAYOUTS[slug].scaleLabel}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+
+            <Field label="Alamat lengkap" htmlFor="quick-venue-address">
+              <Input
+                id="quick-venue-address"
+                value={newVenueAddress}
+                onChange={(e) => setNewVenueAddress(e.target.value)}
+                placeholder="Jl. Pintu Satu Senayan, Gelora, Jakarta Pusat"
+              />
+            </Field>
+
+            <VenueMapPicker
+              lat={newVenueLat}
+              lng={newVenueLng}
+              label={newVenueName || "Lokasi Event"}
+              onChange={(lat, lng) => {
+                setNewVenueLat(lat);
+                setNewVenueLng(lng);
+              }}
+            />
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="navy"
+                size="sm"
+                disabled={creatingVenue}
+                onClick={() => void handleQuickCreateVenue()}
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                {creatingVenue ? "Menyimpan lokasi…" : "Simpan & Pilih Lokasi Ini"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {(() => {
+          const selectedVenue = venues.find((v) => v.id === venueId);
+          const selectedCat = categories.find((c) => String(c.id) === categoryId);
+          const fallbackSlug = (selectedCat?.slug as EventCategory | undefined) ?? "konser";
+          const template: EventCategory = selectedVenue?.layout_template ?? fallbackSlug;
+          return (
+            <div className="space-y-4">
+              {selectedVenue && (
+                <div className="space-y-2.5 rounded-2xl border border-line bg-canvas/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-900">
+                        <MapPin className="h-3.5 w-3.5 text-gold-600" />
+                        Lokasi Terpilih: {selectedVenue.name} ({selectedVenue.city})
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">{selectedVenue.address}</p>
+                    </div>
+                    {selectedVenue.capacity && (
+                      <span className="rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-bold text-navy-900 shadow-2xs">
+                        Kapasitas {selectedVenue.capacity.toLocaleString("id-ID")} tiket
+                      </span>
+                    )}
+                  </div>
+                  {typeof selectedVenue.latitude === "number" &&
+                    typeof selectedVenue.longitude === "number" && (
+                      <VenueMapPicker
+                        lat={selectedVenue.latitude}
+                        lng={selectedVenue.longitude}
+                        label={selectedVenue.name}
+                        readOnly
+                        heightClass="h-44"
+                      />
+                    )}
+                </div>
+              )}
+
+              <VenueLayoutSummaryCard
+                template={template}
+                venueName={selectedVenue?.name || title || undefined}
+                tickets={event?.ticketTypes}
+                compact
+              />
+            </div>
+          );
+        })()}
       </Card>
 
       <Card className="space-y-5 p-5 sm:p-6">
@@ -470,19 +686,31 @@ export function EventForm({
                   </span>
                 </span>
               </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
+              <label
+                title={!isVerified ? "Tersedia setelah akun terverifikasi" : undefined}
+                className={`flex items-start gap-3 rounded-control border border-line p-3 transition ${
+                  isVerified
+                    ? "cursor-pointer has-checked:border-navy-900/30 has-checked:bg-canvas"
+                    : "cursor-not-allowed opacity-60"
+                }`}
+              >
                 <input
                   type="radio"
                   name="status"
                   value="pending"
-                  checked={status === "pending"}
-                  onChange={() => setStatus("pending")}
+                  disabled={!isVerified}
+                  checked={isVerified && status === "pending"}
+                  onChange={() => isVerified && setStatus("pending")}
                   className="mt-0.5 h-4 w-4 accent-gold-500"
                 />
                 <span>
-                  <span className="block text-sm font-semibold text-navy-900">Ajukan moderasi</span>
+                  <span className="block text-sm font-semibold text-navy-900">
+                    Ajukan event untuk tayang
+                  </span>
                   <span className="block text-xs text-muted">
-                    Super admin akan meninjau event (wajib venue, deskripsi, dan kategori tiket).
+                    {isVerified
+                      ? "Super admin akan meninjau event (wajib isi venue, deskripsi, dan minimal 1 kategori tiket)."
+                      : "Tersedia setelah akun terverifikasi."}
                   </span>
                 </span>
               </label>
@@ -491,10 +719,40 @@ export function EventForm({
         </div>
       </Card>
 
+      {errorMsg && (
+        <Alert tone="danger">
+          <div className="space-y-2">
+            <p>{errorMsg}</p>
+            {fieldErrors.tickets && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setStatus("draft");
+                  setErrorMsg("");
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.tickets;
+                    return next;
+                  });
+                }}
+              >
+                Ganti ke Simpan sebagai Draft
+              </Button>
+            )}
+          </div>
+        </Alert>
+      )}
+
       <div className="flex justify-end">
         <Button type="submit" disabled={submitting || loadingOptions}>
           <Save className="h-4 w-4" aria-hidden="true" />{" "}
-          {submitting ? "Menyimpan…" : "Simpan event"}
+          {submitting
+            ? "Menyimpan…"
+            : status === "pending"
+              ? "Ajukan event untuk tayang"
+              : "Simpan sebagai draft"}
         </Button>
       </div>
     </form>

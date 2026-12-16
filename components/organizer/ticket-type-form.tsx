@@ -2,22 +2,34 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { ApiError, getApiErrorMessage, getFieldErrors } from "@/lib/api";
 import { toDateTimeInput } from "@/lib/utils";
+import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
 import { saveTicketType } from "@/services/eventServices";
-import type { TicketType } from "@/types/event";
+import type { EventCategory, TicketType } from "@/types/event";
+
+const TICKET_STRUCTURE_PRESETS = [
+  { name: "Early Bird", description: "Harga spesial periode awal dengan kuota terbatas.", quota: 100 },
+  { name: "Presale", description: "Tiket presale sebelum harga normal dibuka.", quota: 200 },
+  { name: "Regular", description: "Tiket akses standar area utama pertunjukan.", quota: 300 },
+  { name: "Festival Standing", description: "Area berdiri dekat panggung dengan akses gate festival.", quota: 500 },
+  { name: "VIP Seated", description: "Kursi bernomor zona VIP dengan jalur masuk khusus.", quota: 150 },
+  { name: "Tribun Seated", description: "Kursi tribun bertingkat dengan pandangan luas ke panggung.", quota: 400 },
+];
 
 export function TicketTypeForm({
   eventId,
+  layoutTemplate,
   ticket,
   onSaved,
 }: {
   eventId: string;
+  layoutTemplate?: EventCategory;
   ticket?: TicketType;
   onSaved?: () => void;
 }) {
@@ -117,11 +129,63 @@ export function TicketTypeForm({
 
       {errorMsg && <Alert tone="danger">{errorMsg}</Alert>}
 
-      <Card className="space-y-5 p-5 sm:p-6">
+      <Card className="space-y-5 p-5 shadow-md sm:p-6">
         <CardHeader
           title={ticket ? `Edit kategori: ${ticket.name}` : "Tambah kategori tiket"}
           description="Atur harga (IDR), kuota kategori, deskripsi, dan periode penjualan."
         />
+
+        {!ticket && (
+          <div className="space-y-2 rounded-xl border border-line bg-canvas/70 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-navy-800">
+              <Sparkles className="h-3.5 w-3.5 text-gold-600" />
+              Preset Cepat Struktur Tiket &amp; Zona 3D
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {TICKET_STRUCTURE_PRESETS.map((preset) => (
+                <button
+                  key={preset.name}
+                  type="button"
+                  onClick={() => {
+                    setName(preset.name);
+                    if (!totalQuota) setTotalQuota(String(preset.quota));
+                    if (!description) setDescription(preset.description);
+                  }}
+                  className="cursor-pointer rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
+                >
+                  + {preset.name}
+                </button>
+              ))}
+              {layoutTemplate &&
+                VENUE_LAYOUTS[layoutTemplate]?.sections
+                  .filter(
+                    (sec, idx, arr) =>
+                      arr.findIndex((other) => other.tierIndex === sec.tierIndex && other.kind === sec.kind) ===
+                      idx,
+                  )
+                  .map((sec) => (
+                    <button
+                      key={sec.code}
+                      type="button"
+                      onClick={() => {
+                        setName(sec.label);
+                        const suggestedQuota =
+                          sec.kind === "seated"
+                            ? (sec.rows ?? 5) * (sec.seatsPerRow ?? 10)
+                            : 400;
+                        if (!totalQuota) setTotalQuota(String(suggestedQuota));
+                        setDescription(
+                          `${sec.gateLabel} · ${sec.kind === "seated" ? "Kursi bernomor (Seated)" : "Area berdiri (Standing)"}`,
+                        );
+                      }}
+                      className="cursor-pointer rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-1 text-[11px] font-bold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
+                    >
+                      Zona 3D: {sec.label}
+                    </button>
+                  ))}
+            </div>
+          </div>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Nama kategori" htmlFor="name" error={fieldErrors.name}>

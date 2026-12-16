@@ -29,14 +29,36 @@ export interface AdminOrganizerDocument {
 export interface AdminOrganizerRecord {
   id: string;
   owner_user_id?: string;
+  owner_name?: string;
+  owner_email?: string;
   name: string;
+  organizer_type?: "perorangan" | "badan_usaha";
+  pic_name?: string;
+  city?: string;
+  address?: string;
   description?: string;
   contact_email?: string;
   contact_phone?: string;
+  logo_url?: string;
+  instagram_url?: string;
+  website_url?: string;
   verification_status?: string;
   rejection_reason?: string | null;
-  created_at?: string;
+  submitted_at?: string | null;
+  verified_by?: string | null;
   verified_at?: string;
+  created_at?: string;
+  updated_at?: string;
+  event_count?: number;
+  revenue?: number;
+  members?: Array<{
+    id: string;
+    email: string;
+    full_name: string;
+    member_role: string;
+    status: string;
+    created_at?: string;
+  }>;
   documents?: AdminOrganizerDocument[];
 }
 
@@ -704,6 +726,19 @@ export async function rejectOrganizer(
       `/admin/organizers/${encodeURIComponent(id)}/reject`,
       { reason },
     ),
+  );
+}
+
+/** POST /api/v1/admin/organizers/:id/documents/:docId/access-log */
+export async function logAdminOrganizerDocumentAccess(
+  organizerId: string,
+  docId: string,
+  docType: string,
+  action: "reveal" | "download",
+): Promise<void> {
+  await api.post(
+    `/admin/organizers/${encodeURIComponent(organizerId)}/documents/${encodeURIComponent(docId)}/access-log`,
+    { doc_type: docType, action },
   );
 }
 

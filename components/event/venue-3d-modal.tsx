@@ -11,23 +11,28 @@ import {
   ChevronRight,
   Compass,
   Eye,
+  Footprints,
   MapPin,
   RotateCcw,
+  Users,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Price } from "@/components/ui/price";
 import {
+  computeViewpoint,
+  defaultViewpoint,
+  isSeatSoldOut,
   mapTicketsToVenueSections,
-  type MappedVenueSection,
-  type SeatSelection,
-  type VenueCategoryLayout,
+  STANDING_COLS,
+  STANDING_ROWS,
+  type Viewpoint,
 } from "@/lib/venue-3d-layouts";
 import { cn } from "@/lib/utils";
 import type { EventCategory, TicketType } from "@/types/event";
 
-// Lazy-load Three.js ONLY when the user clicks the 3D button (0 KB on initial page load).
+// Lazy-load Three.js ONLY when the user opens the 3D simulator (0 KB on initial page load).
 const Venue3DCanvas = dynamic(
   () => import("@/components/event/venue-3d-canvas").then((mod) => mod.Venue3DCanvas),
   {
@@ -39,43 +44,6 @@ const Venue3DCanvas = dynamic(
     ),
   },
 );
-
-function buildSeatSelection(
-  layout: VenueCategoryLayout,
-  section: MappedVenueSection,
-  rowIdx: number,
-  seatNum: number,
-): SeatSelection {
-  const { spec } = section;
-  const rows = spec.seatRows ?? 5;
-  const perRow = spec.seatsPerRow ?? 10;
-  const clampedRow = Math.max(0, Math.min(rows - 1, rowIdx));
-  const clampedSeat = Math.max(1, Math.min(perRow, seatNum));
-  const rowLabel = String.fromCharCode(65 + clampedRow);
-
-  const rowDepth = spec.depth / rows;
-  const rInner = spec.innerRadius + clampedRow * rowDepth;
-  const tierY = spec.baseY + (clampedRow / rows) * spec.riseY;
-  const usableArc = spec.arcDeg - 5;
-  const startDeg = spec.angleDeg - usableArc / 2;
-  const frac = perRow === 1 ? 0.5 : (clampedSeat - 1) / (perRow - 1);
-  const deg = startDeg + usableArc * frac;
-  const rad = (deg * Math.PI) / 180;
-  const seatR = rInner + rowDepth * 0.55;
-
-  const sx = Math.sin(rad) * seatR;
-  const szSeat = layout.centerZ + Math.cos(rad) * seatR;
-  const seatFloorY = tierY + 0.42;
-
-  return {
-    sectionCode: spec.code,
-    rowLabel,
-    seatNumber: clampedSeat,
-    seatCode: `${spec.code}-${rowLabel}${String(clampedSeat).padStart(2, "0")}`,
-    povPos: [sx, seatFloorY + 1.15, szSeat],
-    povLookAt: [0, layout.stageHeight + 1.4, layout.stageZ],
-  };
-}
 
 interface Venue3DTriggerProps {
   eventId: string;
@@ -101,7 +69,7 @@ export function Venue3DTrigger({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selectedSectionCode, setSelectedSectionCode] = useState<string | null>(null);
-  const [selectedSeat, setSelectedSeat] = useState<SeatSelection | null>(null);
+  const [selectedViewpoint, setSelectedViewpoint] = useState<Viewpoint | null>(null);
 
   const { layout, sections } = useMemo(
     () => mapTicketsToVenueSections(category, ticketTypes),
@@ -109,6 +77,28 @@ export function Venue3DTrigger({
   );
 
   const activeSection = sections.find((s) => s.spec.code === selectedSectionCode) ?? null;
+
+  // Group sections by ticket category for a clean CAT-level overview legend
+  const ticketGroups = useMemo(() => {
+    const groups = new Map<
+      string,
+      { ticket: TicketType; color: string; sectionCodes: string[]; modeLabel: string }
+    >();
+    for (const sec of sections) {
+      const existing = groups.get(sec.ticket.id);
+      if (existing) {
+        existing.sectionCodes.push(sec.spec.code);
+      } else {
+        groups.set(sec.ticket.id, {
+          ticket: sec.ticket,
+          color: sec.spec.color,
+          sectionCodes: [sec.spec.code],
+          modeLabel: sec.modeLabel,
+        });
+      }
+    }
+    return Array.from(groups.values());
+  }, [sections]);
 
   useEffect(() => {
     if (!open) return;
@@ -121,25 +111,23 @@ export function Venue3DTrigger({
 
   if (ticketTypes.length === 0) return null;
 
-  function handleSelectSection(sectionCode: string, seat?: SeatSelection | null) {
+  function handleSelectSection(sectionCode: string, viewpoint?: Viewpoint | null) {
     setSelectedSectionCode(sectionCode);
-    if (seat) {
-      setSelectedSeat(seat);
+    if (viewpoint) {
+      setSelectedViewpoint(viewpoint);
       return;
     }
     const target = sections.find((s) => s.spec.code === sectionCode);
-    if (target && target.spec.kind === "seated") {
-      // Default to middle seat of row B when clicking section button
-      const midSeat = Math.ceil((target.spec.seatsPerRow ?? 10) / 2);
-      setSelectedSeat(buildSeatSelection(layout, target, 1, midSeat));
+    if (target) {
+      setSelectedViewpoint(defaultViewpoint(layout, target.spec));
     } else {
-      setSelectedSeat(null);
+      setSelectedViewpoint(null);
     }
   }
 
   function handleResetOverview() {
     setSelectedSectionCode(null);
-    setSelectedSeat(null);
+    setSelectedViewpoint(null);
   }
 
   function handleChooseTicket(ticketId: string) {
@@ -151,9 +139,10 @@ export function Venue3DTrigger({
     router.push(`/events/${eventId}/tickets`);
   }
 
-  const rowCount = activeSection?.spec.seatRows ?? 0;
+  const rowCount = activeSection?.spec.rows ?? 0;
   const seatsPerRow = activeSection?.spec.seatsPerRow ?? 0;
-  const activeRowIdx = selectedSeat ? selectedSeat.rowLabel.charCodeAt(0) - 65 : 0;
+  const isSeated = activeSection?.spec.kind === "seated";
+  const isStanding = activeSection?.spec.kind === "standing";
 
   return (
     <>
@@ -174,12 +163,17 @@ export function Venue3DTrigger({
                 <Eye className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <h3 className="text-sm font-bold text-white sm:text-base">
-                  Mau coba versi 3D biar tahu POV dari seat kamu?
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-white sm:text-base">
+                    Mau coba versi 3D biar tahu POV dari seat kamu?
+                  </h3>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-gold-300">
+                    {layout.scaleLabel}
+                  </span>
+                </div>
                 <p className="mt-1 text-xs leading-relaxed text-white/75">
-                  Putar arena {layout.venueTitle} 360°, klik langsung bangku atau zona pilihanmu,
-                  dan lihat sudut pandang ke panggung sebelum pesan tiket.
+                  Jelajahi arena <strong>{layout.venueTitle}</strong> ({layout.formatLabel}), klik
+                  bangku individual atau titik standing untuk melihat sudut pandang ke panggung.
                 </p>
               </div>
             </div>
@@ -222,7 +216,7 @@ export function Venue3DTrigger({
           aria-label={`Simulasi 3D ${eventTitle}`}
           className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/85 p-3 backdrop-blur-sm sm:p-6"
         >
-          <div className="flex h-[90vh] max-h-[780px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-navy-950 text-white shadow-2xl">
+          <div className="flex h-[90vh] max-h-[800px] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-navy-950 text-white shadow-2xl">
             {/* Modal Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
               <div className="min-w-0">
@@ -234,9 +228,15 @@ export function Venue3DTrigger({
                     {layout.venueTitle}
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-white/65">
-                  {layout.scaleLabel} · {layout.formatLabel} · Klik bangku individual atau zona
-                  untuk POV ke panggung
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-white/65">
+                  <span>{layout.scaleLabel}</span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Users className="h-3 w-3 text-gold-300" />
+                    {layout.capacityHint}
+                  </span>
+                  <span>·</span>
+                  <span>{layout.formatLabel}</span>
                 </p>
               </div>
 
@@ -263,41 +263,47 @@ export function Venue3DTrigger({
             </div>
 
             {/* Modal Body */}
-            <div className="relative grid min-h-0 flex-1 lg:grid-cols-[1fr_350px]">
+            <div className="relative grid min-h-0 flex-1 lg:grid-cols-[1fr_360px]">
               <div className="relative min-h-[340px] flex-1 overflow-hidden">
                 <Venue3DCanvas
                   layout={layout}
                   sections={sections}
                   selectedSectionCode={selectedSectionCode}
-                  selectedSeat={selectedSeat}
+                  selectedViewpoint={selectedViewpoint}
                   onSelectSection={handleSelectSection}
                 />
 
                 {/* Top-left POV HUD */}
-                <div className="pointer-events-none absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-navy-950/80 px-3.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md">
-                  {selectedSeat ? (
+                <div className="pointer-events-none absolute left-4 top-4 inline-flex max-w-[90%] items-center gap-2 rounded-full border border-white/15 bg-navy-950/85 px-3.5 py-1.5 text-xs font-medium text-white/95 backdrop-blur-md">
+                  {selectedViewpoint ? (
                     <>
-                      <Eye className="h-3.5 w-3.5 text-gold-300" />
-                      <span>
-                        POV Kursi <strong>{selectedSeat.seatCode}</strong> (Baris{" "}
-                        {selectedSeat.rowLabel} · No. {selectedSeat.seatNumber}) · seret untuk
-                        menoleh
-                      </span>
-                    </>
-                  ) : activeSection ? (
-                    <>
-                      <Eye className="h-3.5 w-3.5 text-gold-300" />
-                      <span>
-                        POV Section <strong>{activeSection.spec.code}</strong> · seret untuk
-                        menoleh 360°
+                      <Eye className="h-3.5 w-3.5 shrink-0 text-gold-300" />
+                      <span className="truncate">
+                        POV <strong>{selectedViewpoint.code}</strong> ({selectedViewpoint.label}) ·
+                        seret untuk menoleh 360°
                       </span>
                     </>
                   ) : (
                     <>
-                      <Compass className="h-3.5 w-3.5 text-gold-300" />
-                      <span>Overview Arena 3D · klik bangku mana saja untuk masuk POV</span>
+                      <Compass className="h-3.5 w-3.5 shrink-0 text-gold-300" />
+                      <span className="truncate">
+                        Overview 3D · klik kursi, sofa, atau titik berdiri untuk masuk POV
+                      </span>
                     </>
                   )}
+                </div>
+
+                {/* Top-right Seat Status Legend */}
+                <div className="pointer-events-none absolute right-4 top-4 hidden items-center gap-3 rounded-full border border-white/15 bg-navy-950/85 px-3 py-1.5 text-[11px] font-medium text-white/90 backdrop-blur-md sm:inline-flex">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-gold-400" /> Tersedia
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-red-700 ring-1 ring-white/30" /> Sold Out
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-white" /> Dipilih
+                  </span>
                 </div>
 
                 {/* Bottom Section Quick Bar */}
@@ -329,18 +335,19 @@ export function Venue3DTrigger({
 
               {/* Right Panel */}
               <aside className="flex flex-col justify-between overflow-y-auto border-t border-white/10 bg-navy-900/95 p-5 lg:border-l lg:border-t-0">
-                {activeSection ? (
+                {activeSection && selectedViewpoint ? (
                   <div className="space-y-4">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-md bg-gold-500/20 px-2 py-0.5 font-mono text-xs font-bold text-gold-300 ring-1 ring-gold-400/40">
-                          {selectedSeat
-                            ? `Kursi ${selectedSeat.seatCode}`
-                            : `Section ${activeSection.spec.code}`}
+                          {selectedViewpoint.code}
                         </span>
+                        {selectedViewpoint.soldOut && (
+                          <Badge tone="red">Bangku Terjual</Badge>
+                        )}
                         <Badge tone={activeSection.soldOut ? "red" : "green"}>
                           {activeSection.soldOut
-                            ? "Habis"
+                            ? "Zona Habis"
                             : `Sisa ${activeSection.remaining} tiket`}
                         </Badge>
                       </div>
@@ -348,7 +355,7 @@ export function Venue3DTrigger({
                         {activeSection.spec.label}
                       </h3>
                       <p className="text-xs font-medium text-gold-300/90">
-                        Kategori tiket: {activeSection.ticket.name} · {activeSection.modeLabel}
+                        Kategori: {activeSection.ticket.name} · {activeSection.modeLabel}
                       </p>
                       <p className="mt-1 flex items-center gap-1.5 text-xs text-white/70">
                         <MapPin className="h-3.5 w-3.5 text-gold-300" />
@@ -356,13 +363,15 @@ export function Venue3DTrigger({
                       </p>
                     </div>
 
-                    {/* Per-Seat Row & Seat Number Navigator (for seated sections) */}
-                    {activeSection.spec.kind === "seated" && selectedSeat && rowCount > 0 && (
-                      <div className="space-y-2.5 rounded-xl border border-gold-400/30 bg-navy-950/70 p-3.5">
+                    {/* Seated / Sofa Per-Seat Navigator */}
+                    {isSeated && rowCount > 0 && (
+                      <div className="space-y-2.5 rounded-xl border border-gold-400/30 bg-navy-950/75 p-3.5">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-white">Coba POV per Bangku</span>
+                          <span className="font-semibold text-white">
+                            POV per {activeSection.spec.seatStyle === "sofa" ? "Sofa" : "Bangku"}
+                          </span>
                           <span className="font-mono text-gold-300">
-                            Baris {selectedSeat.rowLabel} · No. #{selectedSeat.seatNumber}
+                            {selectedViewpoint.label}
                           </span>
                         </div>
 
@@ -371,18 +380,19 @@ export function Venue3DTrigger({
                           <span className="mr-1 text-[11px] text-white/60">Baris:</span>
                           {Array.from({ length: rowCount }).map((_, rIdx) => {
                             const label = String.fromCharCode(65 + rIdx);
-                            const active = rIdx === activeRowIdx;
+                            const active = rIdx === selectedViewpoint.row;
                             return (
                               <button
                                 key={label}
                                 type="button"
                                 onClick={() =>
-                                  setSelectedSeat(
-                                    buildSeatSelection(
+                                  setSelectedViewpoint(
+                                    computeViewpoint(
                                       layout,
-                                      activeSection,
+                                      activeSection.spec,
                                       rIdx,
-                                      selectedSeat.seatNumber,
+                                      selectedViewpoint.col,
+                                      isSeatSoldOut(activeSection, rIdx, selectedViewpoint.col),
                                     ),
                                   )
                                 }
@@ -399,22 +409,28 @@ export function Venue3DTrigger({
                           })}
                         </div>
 
-                        {/* Seat number stepper */}
+                        {/* Seat number stepper + clickable quick pills for smaller rows */}
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] text-white/60">
-                            No. Kursi (1–{seatsPerRow}):
+                            No. {activeSection.spec.seatStyle === "sofa" ? "Sofa" : "Kursi"} (1–
+                            {seatsPerRow}):
                           </span>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              disabled={selectedSeat.seatNumber <= 1}
+                              disabled={selectedViewpoint.col <= 0}
                               onClick={() =>
-                                setSelectedSeat(
-                                  buildSeatSelection(
+                                setSelectedViewpoint(
+                                  computeViewpoint(
                                     layout,
-                                    activeSection,
-                                    activeRowIdx,
-                                    selectedSeat.seatNumber - 1,
+                                    activeSection.spec,
+                                    selectedViewpoint.row,
+                                    selectedViewpoint.col - 1,
+                                    isSeatSoldOut(
+                                      activeSection,
+                                      selectedViewpoint.row,
+                                      selectedViewpoint.col - 1,
+                                    ),
                                   ),
                                 )
                               }
@@ -424,18 +440,23 @@ export function Venue3DTrigger({
                               <ChevronLeft className="h-4 w-4" />
                             </button>
                             <span className="min-w-9 text-center font-mono text-xs font-bold text-white">
-                              #{selectedSeat.seatNumber}
+                              #{selectedViewpoint.col + 1}
                             </span>
                             <button
                               type="button"
-                              disabled={selectedSeat.seatNumber >= seatsPerRow}
+                              disabled={selectedViewpoint.col >= seatsPerRow - 1}
                               onClick={() =>
-                                setSelectedSeat(
-                                  buildSeatSelection(
+                                setSelectedViewpoint(
+                                  computeViewpoint(
                                     layout,
-                                    activeSection,
-                                    activeRowIdx,
-                                    selectedSeat.seatNumber + 1,
+                                    activeSection.spec,
+                                    selectedViewpoint.row,
+                                    selectedViewpoint.col + 1,
+                                    isSeatSoldOut(
+                                      activeSection,
+                                      selectedViewpoint.row,
+                                      selectedViewpoint.col + 1,
+                                    ),
                                   ),
                                 )
                               }
@@ -448,8 +469,64 @@ export function Venue3DTrigger({
                         </div>
 
                         <p className="text-[10px] leading-snug text-white/55">
-                          Simulasi POV per kursi — alokasi tempat duduk akhir mengikuti ketentuan
-                          kategori tiket.
+                          Klik langsung kursi di layar 3D atau ganti baris &amp; nomor di atas untuk
+                          membandingkan sudut pandang.
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Standing 3×3 Spot Picker */}
+                    {isStanding && (
+                      <div className="space-y-2.5 rounded-xl border border-sky-400/30 bg-navy-950/75 p-3.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                            <Footprints className="h-3.5 w-3.5 text-sky-300" />
+                            Titik Berdiri (Standing POV)
+                          </span>
+                          <span className="font-mono text-[11px] text-sky-300">
+                            {STANDING_ROWS[selectedViewpoint.row]} ·{" "}
+                            {STANDING_COLS[selectedViewpoint.col]}
+                          </span>
+                        </div>
+
+                        <div className="rounded-md bg-white/5 py-1 text-center text-[10px] font-semibold uppercase tracking-widest text-gold-300/90">
+                          ▲ Arah Panggung ▲
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {STANDING_ROWS.map((rowName, rIdx) =>
+                            STANDING_COLS.map((colName, cIdx) => {
+                              const active =
+                                selectedViewpoint.row === rIdx && selectedViewpoint.col === cIdx;
+                              return (
+                                <button
+                                  key={`${rowName}-${colName}`}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedViewpoint(
+                                      computeViewpoint(layout, activeSection.spec, rIdx, cIdx),
+                                    )
+                                  }
+                                  className={cn(
+                                    "cursor-pointer rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition",
+                                    active
+                                      ? "border-gold-400 bg-gold-500 text-navy-950 shadow-sm"
+                                      : "border-white/10 bg-white/5 text-white/80 hover:border-sky-300/60 hover:bg-white/10",
+                                  )}
+                                >
+                                  {rowName}
+                                  <span className="block text-[9px] font-normal opacity-80">
+                                    {colName}
+                                  </span>
+                                </button>
+                              );
+                            }),
+                          )}
+                        </div>
+
+                        <p className="text-[10px] leading-snug text-white/55">
+                          Area berdiri tanpa nomor kursi — pilih titik depan, tengah, atau belakang
+                          untuk simulasi jarak ke panggung.
                         </p>
                       </div>
                     )}
@@ -497,40 +574,81 @@ export function Venue3DTrigger({
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gold-400/15 text-gold-300">
-                      <Eye className="h-5 w-5" />
+                  <div className="space-y-4">
+                    <div>
+                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-gold-400/15 text-gold-300">
+                        <Eye className="h-5 w-5" />
+                      </div>
+                      <h3 className="mt-2.5 text-base font-bold text-white">
+                        Pilih Kategori / Zona POV
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-white/75">
+                        Klik langsung kursi, sofa, atau titik berdiri di arena 3D, atau pilih
+                        kategori tiket di bawah untuk masuk ke POV.
+                      </p>
                     </div>
-                    <h3 className="text-base font-bold text-white">Pilih Section / Bangku</h3>
-                    <p className="text-xs leading-relaxed text-white/75">
-                      Klik langsung bangku 3D di tribun atau pilih section di bawah untuk melihat
-                      simulasi POV konser dari tiap baris &amp; nomor kursi.
-                    </p>
-                    <div className="grid grid-cols-2 gap-2 pt-2">
-                      {sections.map((sec) => (
+
+                    {/* Ticket Category Legend (CAT-based pricing overview) */}
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-white/55">
+                        Pemetaan Kategori Tiket
+                      </div>
+                      {ticketGroups.map((group) => (
                         <button
-                          key={sec.spec.code}
+                          key={group.ticket.id}
                           type="button"
-                          onClick={() => handleSelectSection(sec.spec.code)}
-                          className="flex cursor-pointer flex-col rounded-xl border border-white/10 bg-white/5 p-2.5 text-left transition hover:border-gold-400/60 hover:bg-white/10"
+                          onClick={() => handleSelectSection(group.sectionCodes[0])}
+                          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-3 text-left transition hover:border-gold-400/60 hover:bg-white/10"
                         >
-                          <span className="flex items-center gap-1.5 text-xs font-bold text-white">
-                            <span
-                              className="h-2 w-2 rounded-full"
-                              style={{ backgroundColor: sec.spec.color }}
-                            />
-                            Sec {sec.spec.code}
-                          </span>
-                          <span className="mt-0.5 truncate text-[11px] text-white/65">
-                            {sec.ticket.name}
-                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: group.color }}
+                              />
+                              <span className="truncate text-xs font-bold text-white">
+                                {group.ticket.name}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 truncate text-[11px] text-white/60">
+                              Zona: {group.sectionCodes.join(", ")} · {group.modeLabel}
+                            </div>
+                          </div>
                           <Price
-                            value={sec.ticket.price}
+                            value={group.ticket.price}
                             short
-                            className="mt-1 text-xs font-bold text-gold-300"
+                            className="shrink-0 text-xs font-bold text-gold-300"
                           />
                         </button>
                       ))}
+                    </div>
+
+                    {/* Individual Section Chips */}
+                    <div>
+                      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/55">
+                        Semua Zona ({sections.length})
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {sections.map((sec) => (
+                          <button
+                            key={sec.spec.code}
+                            type="button"
+                            onClick={() => handleSelectSection(sec.spec.code)}
+                            className="flex cursor-pointer flex-col rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-left transition hover:border-gold-400/60 hover:bg-white/10"
+                          >
+                            <span className="flex items-center gap-1.5 text-xs font-bold text-white">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: sec.spec.color }}
+                              />
+                              {sec.spec.code}
+                            </span>
+                            <span className="mt-0.5 truncate text-[10px] text-white/65">
+                              {sec.spec.label}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}

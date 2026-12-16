@@ -27,6 +27,10 @@ export interface ApiVenue {
   address: string;
   city: string;
   capacity?: number;
+  layout_template?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  access_info?: string | null;
 }
 
 /** PublicEventDetail / EventDetailResponse; field organizer opsional. */
@@ -179,6 +183,12 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
     category: categoryValueBySlug[item.category?.slug ?? ""] ?? "konser",
     city: item.venue?.city ?? "",
     venue: item.venue?.name ?? "",
+    venueLayoutTemplate: item.venue?.layout_template
+      ? categoryValueBySlug[item.venue.layout_template]
+      : undefined,
+    venueLat: typeof item.venue?.latitude === "number" ? item.venue.latitude : undefined,
+    venueLng: typeof item.venue?.longitude === "number" ? item.venue.longitude : undefined,
+    venueAccessInfo: item.venue?.access_info ?? undefined,
     address: item.venue?.address ?? "",
     date: item.start_at,
     endDate: item.end_at,
@@ -201,7 +211,7 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
 export function toOrganizerEvent(
   item: ApiOrganizerEvent,
   categories: ApiCategory[],
-  venues: { id: string; name: string; address: string; city: string }[],
+  venues: { id: string; name: string; address: string; city: string; layout_template?: string | null }[],
   tickets: TicketTypeRecord[] = [],
 ): EventWithStats {
   const category = categories.find((entry) => entry.id === item.category_id);
@@ -213,6 +223,9 @@ export function toOrganizerEvent(
       category: categoryValueBySlug[category?.slug ?? ""] ?? "konser",
       city: venue?.city ?? "",
       venue: venue?.name ?? "",
+      venueLayoutTemplate: venue?.layout_template
+        ? categoryValueBySlug[venue.layout_template]
+        : undefined,
       address: venue?.address ?? "",
       date: item.start_at,
       endDate: item.end_at,

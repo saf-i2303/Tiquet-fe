@@ -2,8 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { BadgeCheck, Building2, FileText, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, Building2, Clock, ShieldCheck, Users } from "lucide-react";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -16,22 +15,49 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
 import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
-import { organizerStatusMeta } from "@/lib/constants";
 import { getApiErrorMessage } from "@/lib/api";
+import { organizerStatusMeta } from "@/lib/constants";
 import { formatDate, formatRupiah, formatRupiahShort } from "@/lib/utils";
-import {
-  getOrganizersList,
-  rejectOrganizer,
-  verifyOrganizer,
-} from "@/services/adminServices";
+import { getOrganizersList } from "@/services/adminServices";
 
-const statusFilters = [
-  { value: "", label: "Semua" },
-  { value: "draft", label: "Draf" },
-  { value: "pending", label: "Menunggu" },
-  { value: "verified", label: "Terverifikasi" },
-  { value: "rejected", label: "Ditolak" },
-  { value: "suspended", label: "Ditangguhkan" },
+const STATUS_PRIORITY: Record<string, number> = {
+  pending: 0,
+  rejected: 1,
+  draft: 2,
+  verified: 3,
+  suspended: 4,
+};
+
+const STATUS_SECTION_META: Array<{
+  key: "pending" | "rejected" | "draft" | "verified" | "suspended";
+  title: string;
+  subtitle: string;
+}> = [
+  {
+    key: "pending",
+    title: "Menunggu Approval",
+    subtitle: "Prioritas utama — tinjau dokumen dan berikan keputusan verifikasi.",
+  },
+  {
+    key: "rejected",
+    title: "Ditolak (Perlu Perbaikan EO)",
+    subtitle: "Menunggu organizer memperbaiki profil/dokumen dan mengajukan ulang.",
+  },
+  {
+    key: "draft",
+    title: "Draf (Belum Diajukan)",
+    subtitle: "Organizer masih melengkapi profil atau dokumen sebelum mengajukan verifikasi.",
+  },
+  {
+    key: "verified",
+    title: "Terverifikasi",
+    subtitle: "Organizer resmi yang sudah disetujui dan dapat mengajukan event tayang.",
+  },
+  {
+    key: "suspended",
+    title: "Ditangguhkan",
+    subtitle: "Akun organizer yang sedang dinonaktifkan sementara.",
+  },
 ];
 
 export default function AdminOrganizersPage({
@@ -39,13 +65,14 @@ export default function AdminOrganizersPage({
 }: {
   searchParams: Promise<{ status?: string; q?: string; saved?: string }>;
 }) {
-  const { status = "", q = "", saved } = use(searchParams);
-  const router = useRouter();
+  const { status: rawStatus, q = "", saved } = use(searchParams);
+  // Default ke antrean "pending" (Menunggu Approval) agar admin langsung fokus ke yang butuh tindakan.
+  const status = rawStatus === undefined ? "pending" : rawStatus;
+
   const [organizers, setOrganizers] = useState<Awaited<ReturnType<typeof getOrganizersList>>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -68,49 +95,47 @@ export default function AdminOrganizersPage({
     };
   }, [loadAttempt]);
 
-  async function handleDecision(id: string, decision: "verified" | "rejected") {
-    setErrorMsg("");
-    try {
-      if (decision === "verified") {
-        await verifyOrganizer(id);
-      } else {
-        const reason = window.prompt("Alasan penolakan organizer:");
-        if (reason === null || !reason.trim()) return;
-        await rejectOrganizer(id, reason.trim());
-      }
-      setOrganizers((current) =>
-        current.map((item) => (item.id === id ? { ...item, status: decision } : item)),
-      );
-      router.refresh();
-    } catch (error) {
-      setErrorMsg(getApiErrorMessage(error, "Gagal menyimpan keputusan verifikasi."));
-    }
-  }
+  const counts = {
+    pending: organizers.filter((o) => o.status === "pending").length,
+    rejected: organizers.filter((o) => o.status === "rejected").length,
+    verified: organizers.filter((o) => o.status === "verified").length,
+    draft: organizers.filter((o) => o.status === "draft").length,
+    all: organizers.length,
+  };
+
+  const statusFilters = [
+    { value: "pending", label: `Menunggu Approval (${counts.pending})` },
+    { value: "rejected", label: `Ditolak (${counts.rejected})` },
+    { value: "verified", label: `Terverifikasi (${counts.verified})` },
+    { value: "draft", label: `Draf (${counts.draft})` },
+    { value: "all", label: `Semua (${counts.all})` },
+  ];
 
   const needle = q.trim().toLowerCase();
-  const filtered = organizers.filter((organizer) => {
-    const matchStatus = !status || organizer.status === status;
-    const matchQuery =
-      !needle ||
-      organizer.name.toLowerCase().includes(needle) ||
-      organizer.ownerName.toLowerCase().includes(needle) ||
-      organizer.city.toLowerCase().includes(needle) ||
-      organizer.email.toLowerCase().includes(needle);
-    return matchStatus && matchQuery;
-  });
+  const filtered = organizers
+    .filter((organizer) => {
+      const matchStatus = status === "all" || organizer.status === status;
+      const matchQuery =
+        !needle ||
+        organizer.name.toLowerCase().includes(needle) ||
+        organizer.ownerName.toLowerCase().includes(needle) ||
+        organizer.city.toLowerCase().includes(needle) ||
+        organizer.email.toLowerCase().includes(needle);
+      return matchStatus && matchQuery;
+    })
+    .slice()
+    .sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9));
 
-  const pending = organizers.filter((organizer) => organizer.status === "pending");
-  const verified = organizers.filter((organizer) => organizer.status === "verified");
   const totalRevenue = organizers.reduce((total, organizer) => total + organizer.revenue, 0);
 
   const statusPalette: Record<string, string> = {
-    draft: "#cbd5e1",
-    verified: "#047857",
     pending: "#fbbf24",
+    verified: "#047857",
     rejected: "#f87171",
+    draft: "#cbd5e1",
     suspended: "#94a3b8",
   };
-  const statusSlices: DonutSlice[] = (["draft", "verified", "pending", "rejected", "suspended"] as const)
+  const statusSlices: DonutSlice[] = (["pending", "verified", "rejected", "draft", "suspended"] as const)
     .map((key) => ({
       label: organizerStatusMeta[key]?.label ?? key,
       value: organizers.filter((organizer) => organizer.status === key).length,
@@ -127,14 +152,14 @@ export default function AdminOrganizersPage({
       id: organizer.id,
       label: organizer.name,
       value: organizer.revenue,
-      hint: `${organizer.events} event · ${organizer.city}`,
+      hint: `${organizer.events} event · ${organizer.city || "Indonesia"}`,
     }));
 
   const heading = (
     <PageHeader
       kicker="Kepatuhan"
-      title="Verifikasi organizer"
-      subtitle="Tinjau dokumen dan setujui Event Organizer sebelum mereka menjual tiket."
+      title="Antrean Verifikasi Organizer"
+      subtitle="Utamakan pengajuan yang menunggu approval, lalu tinjau dokumen secara lengkap di halaman detail review."
     />
   );
 
@@ -164,19 +189,61 @@ export default function AdminOrganizersPage({
     );
   }
 
+  function renderOrganizerCard(organizer: (typeof organizers)[number]) {
+    const isPending = organizer.status === "pending";
+    return (
+      <Card
+        key={organizer.id}
+        className={`p-5 shadow-md transition-all hover:shadow-lg ${isPending ? "border-gold-500/50 ring-1 ring-gold-500/25" : "border-line"}`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/admin/organizers/${organizer.id}`}
+                className="type-subhead font-bold text-navy-900 transition hover:text-gold-600"
+              >
+                {organizer.name}
+              </Link>
+              <StatusBadge value={organizer.status} map={organizerStatusMeta} className="shadow-sm" />
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+              <span>
+                PIC / Owner: <strong className="font-semibold text-navy-900">{organizer.ownerName || "—"}</strong>
+              </span>
+              {organizer.city && <span className="font-medium text-navy-800">{organizer.city}</span>}
+              <span>Daftar {formatDate(organizer.joinedAt, { dateStyle: "medium" })}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium text-muted">
+              <span className="flex items-center gap-1">
+                <Users className="h-3 w-3" /> {organizer.members.length} anggota
+              </span>
+              <span>{organizer.events} event</span>
+              <span className="font-semibold text-navy-800">
+                <Price value={organizer.revenue} /> GMV
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink
+              href={`/admin/organizers/${organizer.id}`}
+              variant={isPending ? "navy" : "outline"}
+              size="sm"
+              className="shadow-sm"
+            >
+              {isPending ? "Review & Verifikasi" : "Lihat Detail"}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </ButtonLink>
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <main className="section-stack">
       {heading}
-      {isLoading && (
-        <Alert tone="info" className="mb-5">
-          Memuat data...
-        </Alert>
-      )}
-      {errorMsg && (
-        <Alert tone="danger" className="mb-5">
-          {errorMsg}
-        </Alert>
-      )}
 
       {saved && (
         <Alert tone="success" className="mb-5">
@@ -186,66 +253,36 @@ export default function AdminOrganizersPage({
 
       <div className="stat-grid mb-6">
         <StatTile
-          label="Total organizer"
-          value={organizers.length}
-          hint="Terdaftar di platform"
-          icon={<Building2 className="h-4 w-4" />}
-        />
-        <StatTile
-          label="Menunggu verifikasi"
-          value={pending.length}
-          hint="Perlu ditinjau"
+          label="Menunggu approval"
+          value={counts.pending}
+          hint="Prioritas untuk ditinjau"
           tone="gold"
-          icon={<BadgeCheck className="h-4 w-4" />}
+          icon={<Clock className="h-4 w-4" />}
         />
         <StatTile
           label="Terverifikasi"
-          value={verified.length}
-          hint="Boleh menjual tiket"
+          value={counts.verified}
+          hint="Boleh mengajukan event"
           tone="green"
           icon={<ShieldCheck className="h-4 w-4" />}
         />
+        <StatTile
+          label="Total organizer"
+          value={counts.all}
+          hint={`${counts.draft} draf · ${counts.rejected} ditolak`}
+          icon={<BadgeCheck className="h-4 w-4" />}
+        />
         <StatTile label="Total GMV EO" value={formatRupiah(totalRevenue)} hint="Akumulasi" tone="blue" />
-      </div>
-
-      <div className="mb-6 grid gap-6 lg:grid-cols-2">
-        <Card className="p-5">
-          <CardHeader
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                Status verifikasi organizer
-              </span>
-            }
-            description="Distribusi organizer berdasarkan status verifikasi."
-          />
-          <div className="mt-4">
-            <DonutChart data={statusSlices} centerLabel="organizer" />
-          </div>
-        </Card>
-
-        <Card className="p-5">
-          <CardHeader
-            title={
-              <span className="flex flex-wrap items-center gap-2">
-                GMV per organizer
-              </span>
-            }
-            description="Organizer dengan kontribusi GMV terbesar."
-          />
-          <div className="mt-4">
-            <HorizontalBarChart data={topRows} formatValue={formatRupiahShort} />
-          </div>
-        </Card>
       </div>
 
       <FilterBar
         className="mb-5"
         chips={statusFilters.map((filter) => ({
           label: filter.label,
-          href: `/admin/organizers${filter.value ? `?status=${filter.value}` : ""}`,
+          href: `/admin/organizers?status=${filter.value}`,
           active: status === filter.value,
         }))}
-        searchPlaceholder="Nama, owner, kota..."
+        searchPlaceholder="Cari nama EO, PIC, email, kota..."
         defaultValue={q}
         hidden={{ status }}
       />
@@ -253,76 +290,62 @@ export default function AdminOrganizersPage({
       {filtered.length === 0 ? (
         <EmptyState
           icon={<Building2 className="h-6 w-6" />}
-          title="Organizer tidak ditemukan"
-          description="Coba ubah filter status atau kata kunci pencarian."
+          title={
+            status === "pending"
+              ? "Tidak ada pengajuan menunggu approval"
+              : "Organizer tidak ditemukan"
+          }
+          description={
+            status === "pending"
+              ? "Semua antrean verifikasi sudah ditinjau. Kamu bisa melihat daftar organizer lain di tab Terverifikasi atau Semua."
+              : "Coba ubah filter status atau kata kunci pencarian."
+          }
         />
-      ) : (
-        <div className="space-y-4">
-          {filtered.map((organizer) => (
-            <Card key={organizer.id} className="p-5">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      href={`/admin/organizers/${organizer.id}`}
-                      className="type-subhead text-navy-900 transition hover:text-navy-700"
-                    >
-                      {organizer.name}
-                    </Link>
-                    <StatusBadge value={organizer.status} map={organizerStatusMeta} />
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
-                    <span>Owner: {organizer.ownerName}</span>
-                    <span>{organizer.city}</span>
-                    <span>Bergabung {formatDate(organizer.joinedAt, { dateStyle: "medium" })}</span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted">
-                    <span className="flex items-center gap-1">
-                      <FileText className="h-3 w-3" /> {organizer.documents.length} dokumen
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Users className="h-3 w-3" /> {organizer.members.length} anggota
-                    </span>
-                    <span>{organizer.events} event</span>
-                    <span>
-                      <Price value={organizer.revenue} /> GMV
-                    </span>
+      ) : status === "all" ? (
+        <div className="space-y-8">
+          {STATUS_SECTION_META.map((sec) => {
+            const groupItems = filtered.filter((o) => o.status === sec.key);
+            if (groupItems.length === 0) return null;
+            return (
+              <section key={sec.key} className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-navy-900">
+                      {sec.title} ({groupItems.length})
+                    </h2>
+                    <p className="text-xs text-muted">{sec.subtitle}</p>
                   </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <ButtonLink
-                    href={`/admin/organizers/${organizer.id}`}
-                    variant="outline"
-                    size="sm"
-                  >
-                    Review dokumen
-                  </ButtonLink>
-                  {organizer.status === "pending" && (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => handleDecision(organizer.id, "verified")}
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5" /> Setujui
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="danger"
-                        size="sm"
-                        onClick={() => handleDecision(organizer.id, "rejected")}
-                      >
-                        Tolak
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </Card>
-          ))}
+                <div className="space-y-3">{groupItems.map(renderOrganizerCard)}</div>
+              </section>
+            );
+          })}
         </div>
+      ) : (
+        <div className="space-y-3">{filtered.map(renderOrganizerCard)}</div>
       )}
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Card className="p-5 shadow-md">
+          <CardHeader
+            title="Distribusi status verifikasi"
+            description="Ringkasan seluruh organizer berdasarkan status saat ini."
+          />
+          <div className="mt-4">
+            <DonutChart data={statusSlices} centerLabel="organizer" />
+          </div>
+        </Card>
+
+        <Card className="p-5 shadow-md">
+          <CardHeader
+            title="GMV per organizer"
+            description="Organizer dengan kontribusi penjualan terbesar."
+          />
+          <div className="mt-4">
+            <HorizontalBarChart data={topRows} formatValue={formatRupiahShort} />
+          </div>
+        </Card>
+      </div>
     </main>
   );
 }

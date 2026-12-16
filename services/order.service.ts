@@ -21,6 +21,7 @@ export interface CreateOrderInput {
   customer: SessionUser;
   items: CreateOrderItemInput[];
   customerPhone?: string;
+  voucherCode?: string;
 }
 
 export interface OrderListResult {
@@ -66,7 +67,7 @@ function idempotencyScope(input: CreateOrderInput): string {
     .map((item) => `${item.ticketTypeId}:${item.qty}`)
     .sort()
     .join(",");
-  return `${input.eventId}|${input.customer.id}|${items}`;
+  return `${input.eventId}|${input.customer.id}|${items}|${input.voucherCode?.trim().toUpperCase() ?? ""}`;
 }
 
 function currentSession(): SessionUser | null {
@@ -97,6 +98,9 @@ export function mapApiOrder(
       subtotal: item.subtotal,
     })),
     subtotal: source.subtotal,
+    voucherCode: source.voucher_code ?? undefined,
+    discount: source.discount ?? 0,
+    tax: source.tax ?? 0,
     serviceFee: source.platform_fee,
     total: source.total,
     createdAt: source.created_at,
@@ -143,6 +147,7 @@ export async function createOrder(input: CreateOrderInput): Promise<Order> {
       ticket_type_id: item.ticketTypeId,
       quantity: item.qty,
     })),
+    ...(input.voucherCode?.trim() ? { voucher_code: input.voucherCode.trim().toUpperCase() } : {}),
   };
 
   const data = unwrap(

@@ -11,6 +11,7 @@ export interface ApiCreateOrderItemRequest {
 
 export interface ApiCreateOrderRequest {
   items: ApiCreateOrderItemRequest[];
+  voucher_code?: string;
 }
 
 export interface ApiOrderItem {
@@ -29,6 +30,8 @@ export interface ApiOrder {
   status: string;
   items: ApiOrderItem[];
   subtotal: number;
+  voucher_code?: string | null;
+  discount?: number;
   platform_fee: number;
   tax: number;
   total: number;
@@ -71,6 +74,9 @@ export interface Order {
   status: OrderStatus;
   items: OrderItem[];
   subtotal: number;
+  voucherCode?: string;
+  discount?: number;
+  tax?: number;
   serviceFee: number;
   total: number;
   createdAt: string;

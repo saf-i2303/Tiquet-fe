@@ -138,23 +138,13 @@ export function LoginForm({ next }: { next?: string }) {
         </Button>
       </form>
 
-      <p className="mt-4 text-center text-xs text-muted sm:text-sm">
+      <p className="mt-5 text-center text-xs text-muted sm:text-sm">
         Belum punya akun?{" "}
         <Link
           href="/register"
-          className="font-semibold text-navy-900 underline-offset-4 transition hover:text-navy-600 hover:underline"
+          className="font-semibold text-navy-900 underline-offset-4 transition hover:text-gold-600 hover:underline"
         >
-          Daftar gratis
-        </Link>
-      </p>
-
-      <p className="mt-2 text-center text-xs text-muted">
-        Punya tiket tanpa akun?{" "}
-        <Link
-          href="/guest/access"
-          className="font-semibold text-navy-900 underline-offset-4 transition hover:text-navy-600 hover:underline"
-        >
-          Lacak Tiket Saya lewat Email
+          Daftar
         </Link>
       </p>
     </div>

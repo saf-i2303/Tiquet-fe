@@ -3,20 +3,28 @@
 import { use, useEffect, useState, type FormEvent } from "react";
 import { notFound, useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
+import {
+  buildDefaultZonePricing,
+  VenueLayoutPicker,
+} from "@/components/organizer/venue-layout-picker";
+import { VenueMapPicker } from "@/components/organizer/venue-map-picker";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Field, Input } from "@/components/ui/input";
+import { Field, Input, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SummaryRow } from "@/components/ui/summary-row";
 import { ApiError, getApiErrorMessage } from "@/lib/api";
+import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
 import {
   deleteVenue,
   getVenue,
   updateVenue,
   type VenueRecord,
+  type VenueZoneDefault,
 } from "@/services/venueServices";
+import type { EventCategory } from "@/types/event";
 
 export default function OrganizerVenueDetailPage({
   params,
@@ -31,6 +39,13 @@ export default function OrganizerVenueDetailPage({
   const [missing, setMissing] = useState(false);
   const [savedLocally, setSavedLocally] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [layoutTemplate, setLayoutTemplate] = useState<EventCategory>("konser");
+  const [zoneDefaults, setZoneDefaults] = useState<VenueZoneDefault[]>(() =>
+    buildDefaultZonePricing("konser"),
+  );
+  const [accessInfo, setAccessInfo] = useState("");
+  const [latitude, setLatitude] = useState(-6.2186);
+  const [longitude, setLongitude] = useState(106.8025);
 
   useEffect(() => {
     let active = true;
@@ -38,6 +53,18 @@ export default function OrganizerVenueDetailPage({
       .then((data) => {
         if (!active) return;
         setVenue(data);
+        const tpl: EventCategory = data.layout_template || "konser";
+        setLayoutTemplate(tpl);
+        setZoneDefaults(
+          data.zone_defaults && data.zone_defaults.length > 0
+            ? data.zone_defaults
+            : buildDefaultZonePricing(tpl),
+        );
+        setAccessInfo(data.access_info ?? VENUE_LAYOUTS[tpl].defaultAccessInfo);
+        if (typeof data.latitude === "number" && typeof data.longitude === "number") {
+          setLatitude(data.latitude);
+          setLongitude(data.longitude);
+        }
         setErrorMsg("");
       })
       .catch((error) => {
@@ -65,7 +92,8 @@ export default function OrganizerVenueDetailPage({
     const address = String(formData.get("address") ?? "").trim();
     const city = String(formData.get("city") ?? "").trim();
     const capacityRaw = String(formData.get("capacity") ?? "").trim();
-    const capacity = capacityRaw ? Number(capacityRaw) : undefined;
+    const totalZoneCapacity = zoneDefaults.reduce((sum, z) => sum + Math.max(0, z.quota || 0), 0);
+    const capacity = capacityRaw ? Number(capacityRaw) : totalZoneCapacity || undefined;
 
     if (!name || !address || !city) {
       setErrorMsg("Nama, alamat, dan kota wajib diisi.");
@@ -82,6 +110,11 @@ export default function OrganizerVenueDetailPage({
         address,
         city,
         ...(capacity !== undefined ? { capacity } : {}),
+        layout_template: layoutTemplate,
+        latitude,
+        longitude,
+        access_info: accessInfo.trim(),
+        zone_defaults: zoneDefaults,
       });
       setVenue(updated);
       setSavedLocally(true);
@@ -165,19 +198,54 @@ export default function OrganizerVenueDetailPage({
             <Field label="Alamat" htmlFor="edit-venue-address">
               <Input id="edit-venue-address" name="address" required defaultValue={venue.address} />
             </Field>
+            <VenueMapPicker
+              lat={latitude}
+              lng={longitude}
+              label={venue.name}
+              onChange={(nextLat, nextLng) => {
+                setLatitude(nextLat);
+                setLongitude(nextLng);
+              }}
+            />
+            <VenueLayoutPicker
+              value={layoutTemplate}
+              onChange={(next) => {
+                setLayoutTemplate(next);
+                setZoneDefaults(buildDefaultZonePricing(next));
+                setAccessInfo(VENUE_LAYOUTS[next].defaultAccessInfo);
+              }}
+              venueName={venue.name}
+              zones={zoneDefaults}
+              onZonesChange={setZoneDefaults}
+            />
+            <Field
+              label="Informasi akses gate & fasilitas"
+              htmlFor="edit-venue-access"
+              hint="Tampil di halaman event agar penonton tahu gate masuk & fasilitas."
+            >
+              <Textarea
+                id="edit-venue-access"
+                rows={3}
+                value={accessInfo}
+                onChange={(e) => setAccessInfo(e.target.value)}
+              />
+            </Field>
             <div className="flex justify-end">
-              <Button type="submit" variant="navy">Simpan perubahan</Button>
+              <Button type="submit" variant="navy" className="shadow-sm">Simpan perubahan</Button>
             </div>
           </form>
         </Card>
 
         <aside className="h-fit space-y-4">
-          <Card className="p-5">
+          <Card className="p-5 shadow-md">
             <CardHeader title="Ringkasan" />
             <div className="mt-2 space-y-2">
               <SummaryRow label="ID venue">{venue.id}</SummaryRow>
               <SummaryRow label="Kapasitas">
                 {venue.capacity?.toLocaleString("id-ID") ?? "—"}
+              </SummaryRow>
+              <SummaryRow label="Skala 3D">
+                {VENUE_LAYOUTS[layoutTemplate]?.scaleLabel ?? "—"}
               </SummaryRow>
             </div>
           </Card>

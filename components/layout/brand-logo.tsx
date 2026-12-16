@@ -6,10 +6,12 @@ export function Logo({
   className,
   tone = "dark",
   showTagline = false,
+  showWordmark = true,
 }: {
   className?: string;
   tone?: "dark" | "light";
   showTagline?: boolean;
+  showWordmark?: boolean;
 }) {
   return (
     <Link
@@ -53,21 +55,23 @@ export function Logo({
           </>
         )}
       </span>
-      <span className="flex flex-col leading-none">
-        <span className="font-display text-base font-extrabold tracking-[0.08em] uppercase">
-          TIQUET
-        </span>
-        {showTagline && (
-          <span
-            className={cn(
-              "mt-1 text-[10px] font-medium uppercase tracking-widest",
-              tone === "light" ? "text-gold-100/70" : "text-muted",
-            )}
-          >
-            Live Music &amp; Concerts
+      {showWordmark && (
+        <span className="flex flex-col leading-none">
+          <span className="font-display text-base font-extrabold tracking-[0.08em] uppercase">
+            TIQUET
           </span>
-        )}
-      </span>
+          {showTagline && (
+            <span
+              className={cn(
+                "mt-1 text-[10px] font-medium uppercase tracking-widest",
+                tone === "light" ? "text-gold-100/70" : "text-muted",
+              )}
+            >
+              Live Music &amp; Concerts
+            </span>
+          )}
+        </span>
+      )}
     </Link>
   );
 }

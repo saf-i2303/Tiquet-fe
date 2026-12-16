@@ -395,15 +395,26 @@ export async function getOrganizerAnalyticsSales(
 
 /* ------------------- Endpoint backend: Organizer (10) -------------------- */
 
+export type OrganizerEntityType = "perorangan" | "badan_usaha";
+
 export type OrganizerProfileRecord = {
   id: string;
   name: string;
+  organizer_type?: OrganizerEntityType;
+  pic_name?: string;
+  city?: string;
+  address?: string;
   description?: string;
   contact_email?: string;
   contact_phone?: string;
+  logo_url?: string;
+  instagram_url?: string;
+  website_url?: string;
   verification_status: "draft" | "pending" | "verified" | "rejected";
   rejection_reason?: string | null;
+  submitted_at?: string | null;
   created_at?: string;
+  updated_at?: string;
   verified_at?: string;
 };
 
@@ -413,6 +424,25 @@ export type OrganizerDocumentRecord = {
   file_name: string;
   created_at?: string;
 };
+
+/** Samarkan nama file dokumen sensitif (KTP / NPWP) di ringkasan UI. */
+export function maskSensitiveFileName(
+  docType: OrganizerDocumentRecord["doc_type"],
+  fileName: string,
+): string {
+  if (docType !== "ktp" && docType !== "npwp") return fileName;
+  const dot = fileName.lastIndexOf(".");
+  const ext = dot > 0 ? fileName.slice(dot) : "";
+  return `${docType.toUpperCase()}-****${ext}`;
+}
+
+export function requiredDocTypesForOrganizer(
+  organizerType?: OrganizerEntityType,
+): Array<OrganizerDocumentRecord["doc_type"]> {
+  return organizerType === "badan_usaha"
+    ? ["ktp", "npwp", "nib", "akta"]
+    : ["ktp", "npwp"];
+}
 
 export type StaffRecord = {
   id: string;
@@ -424,9 +454,16 @@ export type StaffRecord = {
 
 export type OrganizerProfilePayload = {
   name: string;
+  organizer_type?: OrganizerEntityType;
+  pic_name?: string;
+  city?: string;
+  address?: string;
   description?: string;
   contact_email?: string;
   contact_phone?: string;
+  logo_url?: string;
+  instagram_url?: string;
+  website_url?: string;
 };
 
 /** POST /api/v1/organizer/profile */

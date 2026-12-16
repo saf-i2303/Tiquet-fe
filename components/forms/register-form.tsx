@@ -7,11 +7,15 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  Building2,
+  ChevronRight,
   Eye,
   EyeOff,
+  Info,
   MailCheck,
   RefreshCw,
-  Users,
+  ShieldCheck,
+  Ticket,
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,19 +32,25 @@ import {
   verifyRegisterOtpRequest,
 } from "@/services/authServices";
 
+export type RegisterRole = "customer" | "organizer";
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function RegisterForm() {
+export function RegisterForm({ initialRole }: { initialRole?: RegisterRole }) {
   const router = useRouter();
   const { setUser } = useAuth();
-  const [step, setStep] = useState<"form" | "otp">("form");
-  const [role, setRole] = useState<"customer" | "organizer">("customer");
+
+  const [step, setStep] = useState<"role" | "form" | "otp">(
+    initialRole ? "form" : "role",
+  );
+  const [role, setRole] = useState<RegisterRole>(initialRole ?? "customer");
   const [pendingEmail, setPendingEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
 
@@ -52,6 +62,21 @@ export function RegisterForm() {
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
+  function handleSelectRole(selected: RegisterRole) {
+    setRole(selected);
+    setErrorMsg("");
+    setInfoMsg("");
+    setStep("form");
+    router.replace(`/register?role=${selected}`, { scroll: false });
+  }
+
+  function handleChangeRole() {
+    setErrorMsg("");
+    setInfoMsg("");
+    setStep("role");
+    router.replace("/register", { scroll: false });
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isLoading) return;
@@ -60,13 +85,14 @@ export function RegisterForm() {
     const fullName = String(formData.get("name") ?? "").trim();
     const email = String(formData.get("email") ?? "").trim();
     const password = String(formData.get("password") ?? "");
+    const confirmPassword = String(formData.get("confirmPassword") ?? "");
 
     if (fullName.length < 2) {
-      setErrorMsg("Nama minimal 2 karakter.");
+      setErrorMsg("Nama lengkap minimal 2 karakter.");
       return;
     }
     if (fullName.length > 100) {
-      setErrorMsg("Nama maksimal 100 karakter.");
+      setErrorMsg("Nama lengkap maksimal 100 karakter.");
       return;
     }
     if (!emailPattern.test(email)) {
@@ -79,6 +105,10 @@ export function RegisterForm() {
     }
     if (password.length > 72) {
       setErrorMsg("Password maksimal 72 karakter.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg("Konfirmasi password tidak cocok.");
       return;
     }
 
@@ -156,6 +186,96 @@ export function RegisterForm() {
     }
   }
 
+  /* ------------------------------------------------------------------------ */
+  /*  Langkah 1: Halaman Pilihan Role                                         */
+  /* ------------------------------------------------------------------------ */
+  if (step === "role") {
+    return (
+      <div className="w-full">
+        <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Langkah 1 dari 2 · Pilih Peran
+        </div>
+        <h1 className="type-page mt-3 text-navy-900">Daftar sebagai apa?</h1>
+        <p className="body-copy mt-1 text-muted">
+          Pilih jenis akun terlebih dahulu agar formulir dan dashboard sesuai kebutuhanmu.
+        </p>
+
+        <div className="mt-6 space-y-3.5">
+          {/* Kartu 1: Customer */}
+          <button
+            type="button"
+            onClick={() => handleSelectRole("customer")}
+            className="group flex w-full cursor-pointer items-start gap-4 rounded-2xl border border-line bg-surface p-4 text-left shadow-xs transition hover:border-navy-900 hover:bg-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy-900/10 text-navy-900 transition group-hover:bg-navy-900 group-hover:text-gold-300">
+              <Ticket className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-navy-900 sm:text-base">
+                  Saya ingin membeli tiket
+                </span>
+                <ChevronRight
+                  className="h-4 w-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-navy-900"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Akun penonton untuk mencari konser &amp; festival musik, mencoba
+                3D Seat POV, dan menyimpan QR e-ticket.
+              </p>
+            </div>
+          </button>
+
+          {/* Kartu 2: Event Organizer */}
+          <button
+            type="button"
+            onClick={() => handleSelectRole("organizer")}
+            className="group flex w-full cursor-pointer items-start gap-4 rounded-2xl border border-line bg-surface p-4 text-left shadow-xs transition hover:border-gold-500 hover:bg-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-500"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gold-500/15 text-gold-600 transition group-hover:bg-gold-500 group-hover:text-navy-950">
+              <Building2 className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-navy-900 sm:text-base">
+                  Saya penyelenggara event
+                </span>
+                <ChevronRight
+                  className="h-4 w-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-navy-900"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Akun Event Organizer (EO) untuk membuat event, mengatur kategori
+                tiket, memantau penjualan, dan mengelola tim.
+              </p>
+              <div className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Akun perlu diverifikasi admin sebelum event bisa diajukan tayang.
+                </span>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <p className="mt-6 text-center text-xs text-muted sm:text-sm">
+          Sudah punya akun?{" "}
+          <Link
+            href="/login"
+            className="font-semibold text-navy-900 underline-offset-4 transition hover:text-gold-600 hover:underline"
+          >
+            Masuk
+          </Link>
+        </p>
+      </div>
+    );
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /*  Langkah 3: Verifikasi OTP Email                                         */
+  /* ------------------------------------------------------------------------ */
   if (step === "otp") {
     return (
       <div className="w-full">
@@ -241,12 +361,74 @@ export function RegisterForm() {
     );
   }
 
+  /* ------------------------------------------------------------------------ */
+  /*  Langkah 2: Form Khusus Customer vs Form Khusus Event Organizer          */
+  /* ------------------------------------------------------------------------ */
+  const isOrganizer = role === "organizer";
+
   return (
     <div className="w-full">
-      <h1 className="type-page text-navy-900">Buat akun gratis</h1>
+      {/* Badge role terpilih + tombol Ganti */}
+      <div
+        className={cn(
+          "flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5",
+          isOrganizer
+            ? "border-gold-500/35 bg-gold-500/10"
+            : "border-line bg-canvas",
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className={cn(
+              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+              isOrganizer
+                ? "bg-gold-500 text-navy-950"
+                : "bg-navy-900 text-white",
+            )}
+          >
+            {isOrganizer ? (
+              <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Ticket className="h-4 w-4" aria-hidden="true" />
+            )}
+          </span>
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+              Langkah 2 dari 2 · {isOrganizer ? "Event Organizer" : "Customer"}
+            </div>
+            <div className="truncate text-xs font-bold text-navy-900 sm:text-sm">
+              {isOrganizer ? "Akun Penyelenggara Event" : "Akun Pembeli Tiket"}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleChangeRole}
+          className="shrink-0 cursor-pointer rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-navy-900 transition hover:border-navy-900 hover:bg-navy-900 hover:text-white"
+        >
+          Ganti
+        </button>
+      </div>
+
+      <h1 className="type-page mt-4 text-navy-900">
+        {isOrganizer ? "Daftar Event Organizer" : "Daftar Akun Pembeli"}
+      </h1>
       <p className="body-copy mt-1 text-muted">
-        Jelajahi event, amankan tiket, dan kelola pesanan dalam satu tempat.
+        {isOrganizer
+          ? "Buat akun PIC penyelenggara terlebih dahulu, lalu lengkapi profil & dokumen untuk verifikasi admin."
+          : "Buat akun gratis untuk memesan tiket dan menyimpan e-ticket resmi di satu tempat."}
       </p>
+
+      {/* Catatan khusus alur EO */}
+      {isOrganizer && (
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>
+            Setelah verifikasi OTP, kamu akan diarahkan melengkapi profil EO &amp;
+            dokumen legalitas agar diverifikasi admin sebelum event dapat tayang.
+          </span>
+        </div>
+      )}
 
       {errorMsg && (
         <Alert tone="danger" className="mt-3">
@@ -255,28 +437,37 @@ export function RegisterForm() {
       )}
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-        <Field label="Nama lengkap" htmlFor="name">
+        <Field
+          label={isOrganizer ? "Nama lengkap PIC / Penanggung Jawab" : "Nama lengkap"}
+          htmlFor="name"
+        >
           <Input
             id="name"
             name="name"
             required
             maxLength={100}
-            placeholder="Nama kamu"
+            autoComplete="name"
+            placeholder={
+              isOrganizer ? "Contoh: Budi Santoso (Promotor)" : "Nama lengkap sesuai identitas"
+            }
           />
         </Field>
 
-        <Field label="Email" htmlFor="email">
+        <Field
+          label={isOrganizer ? "Email bisnis / penyelenggara" : "Email"}
+          htmlFor="email"
+        >
           <Input
             id="email"
             name="email"
             type="email"
             required
             autoComplete="email"
-            placeholder="nama@email.com"
+            placeholder={isOrganizer ? "halo@namapromotor.id" : "nama@email.com"}
           />
         </Field>
 
-        <Field label="Password" htmlFor="password" hint="8-72 karakter">
+        <Field label="Password" htmlFor="password" hint="Minimal 8 karakter">
           <div className="relative">
             <Input
               id="password"
@@ -305,55 +496,52 @@ export function RegisterForm() {
           </div>
         </Field>
 
-        <div>
-          <span className="mb-1.5 block text-sm font-medium text-navy-800">
-            Daftar sebagai
-          </span>
-          <div className="grid grid-cols-2 gap-3">
-            <label
-              className={cn(
-                "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-control border py-3 text-sm font-medium transition",
-                role === "customer"
-                  ? "border-navy-900 bg-navy-900 text-white"
-                  : "border-line bg-white text-navy-700 hover:bg-canvas",
-              )}
+        <Field label="Konfirmasi password" htmlFor="confirmPassword">
+          <div className="relative">
+            <Input
+              id="confirmPassword"
+              name="confirmPassword"
+              type={showConfirmPassword ? "text" : "password"}
+              required
+              minLength={8}
+              maxLength={72}
+              autoComplete="new-password"
+              placeholder="Ulangi password"
+              className="pr-11"
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((current) => !current)}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted transition hover:text-navy-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-navy-900/20"
+              aria-label={
+                showConfirmPassword
+                  ? "Sembunyikan konfirmasi password"
+                  : "Tampilkan konfirmasi password"
+              }
+              aria-pressed={showConfirmPassword}
             >
-              <input
-                type="radio"
-                name="role"
-                value="customer"
-                checked={role === "customer"}
-                onChange={() => setRole("customer")}
-                className="sr-only"
-              />
-              <Users className="h-5 w-5" />
-              Customer
-            </label>
-
-            <label
-              className={cn(
-                "flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-control border py-3 text-sm font-medium transition",
-                role === "organizer"
-                  ? "border-navy-900 bg-navy-900 text-white"
-                  : "border-line bg-white text-navy-700 hover:bg-canvas",
+              {showConfirmPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
               )}
-            >
-              <input
-                type="radio"
-                name="role"
-                value="organizer"
-                checked={role === "organizer"}
-                onChange={() => setRole("organizer")}
-                className="sr-only"
-              />
-              <BadgeCheck className="h-5 w-5" />
-              Organizer
-            </label>
+            </button>
           </div>
-        </div>
+        </Field>
 
-        <Button type="submit" disabled={isLoading} className="mt-5 w-full">
-          {isLoading ? "Mengirim kode OTP..." : "Buat akun"}{" "}
+        <Button
+          type="submit"
+          disabled={isLoading}
+          className={cn(
+            "mt-4 w-full",
+            isOrganizer && "bg-gold-500 text-navy-950 hover:bg-gold-400",
+          )}
+        >
+          {isLoading
+            ? "Mengirim kode OTP..."
+            : isOrganizer
+              ? "Daftar sebagai Organizer"
+              : "Daftar Akun Pembeli"}{" "}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </form>
@@ -370,11 +558,11 @@ export function RegisterForm() {
         .
       </p>
 
-      <p className="mt-2 text-center text-xs text-muted sm:text-sm">
+      <p className="mt-2.5 text-center text-xs text-muted sm:text-sm">
         Sudah punya akun?{" "}
         <Link
           href="/login"
-          className="font-semibold text-navy-900 underline-offset-4 transition hover:text-navy-600 hover:underline"
+          className="font-semibold text-navy-900 underline-offset-4 transition hover:text-gold-600 hover:underline"
         >
           Masuk
         </Link>
