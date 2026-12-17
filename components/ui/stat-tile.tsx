@@ -26,17 +26,15 @@ export function StatTile({
   className?: string;
 }) {
   return (
-    <div className={cn("card p-5", className)}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-xs font-medium uppercase tracking-wider text-muted">{label}</div>
-          <div className="type-page mt-1 text-navy-900">{value}</div>
-          {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+    <div className={cn("card overflow-hidden p-5", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 truncate text-xs font-medium uppercase tracking-wider text-muted">
+          {label}
         </div>
         {icon && (
           <span
             className={cn(
-              "grid h-9 w-9 shrink-0 place-items-center rounded-control",
+              "grid h-8 w-8 shrink-0 place-items-center rounded-control",
               iconTones[tone],
             )}
           >
@@ -44,6 +42,10 @@ export function StatTile({
           </span>
         )}
       </div>
+      <div className="mt-2 break-words font-display text-xl font-extrabold leading-tight tracking-tight text-navy-900 tabular-nums sm:text-2xl">
+        {value}
+      </div>
+      {hint && <div className="mt-1.5 text-xs text-muted">{hint}</div>}
     </div>
   );
 }

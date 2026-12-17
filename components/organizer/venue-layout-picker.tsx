@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Box, Layers, Sparkles, Ticket } from "lucide-react";
 import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { VENUE_LAYOUTS, type VenueCategoryLayout } from "@/lib/venue-3d-layouts";
 import { cn } from "@/lib/utils";
 import type { VenueZoneDefault } from "@/services/venueServices";
@@ -153,6 +153,10 @@ export function VenueLayoutPicker({
   const layout = VENUE_LAYOUTS[selected] ?? VENUE_LAYOUTS.konser;
   const activeZones = zones && zones.length > 0 ? zones : buildDefaultZonePricing(selected);
   const totalZoneQuota = activeZones.reduce((sum, z) => sum + Math.max(0, z.quota || 0), 0);
+  const previewTickets = useMemo(
+    () => buildSampleTicketsForLayout(selected, activeZones),
+    [selected, activeZones],
+  );
 
   function updateZone(index: number, patch: Partial<VenueZoneDefault>) {
     if (!onZonesChange) return;
@@ -162,59 +166,57 @@ export function VenueLayoutPicker({
 
   return (
     <div className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-900">
-          <Layers className="h-3.5 w-3.5 text-gold-600" />
-          Skala &amp; Layout 3D Venue (6 Pilihan)
+      {/* Compact single-row selector + inline 3D preview button (zero scrolling needed) */}
+      <div className="space-y-2 rounded-2xl border border-line bg-surface p-3.5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="venue-layout-select"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-900"
+          >
+            <Layers className="h-3.5 w-3.5 text-gold-600" />
+            Skala &amp; Layout 3D Venue
+          </label>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
+            <Box className="h-3 w-3 text-gold-600" />
+            {layout.seatingMode === "numbered" ? "Numbered Seating" : "Zona Terkelompok"}
+          </span>
         </div>
-        <span className="text-[11px] font-medium text-muted">
-          {layout.seatingModeLabel}
-        </span>
-      </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        {VENUE_TEMPLATE_ORDER.map((slug) => {
-          const tpl = VENUE_LAYOUTS[slug];
-          const active = selected === slug;
-          return (
-            <button
-              key={slug}
-              type="button"
-              onClick={() => onChange(slug)}
-              className={cn(
-                "flex cursor-pointer flex-col rounded-xl border p-3 text-left transition-all",
-                active
-                  ? "border-gold-500 bg-gold-500/10 shadow-md ring-1 ring-gold-500/35"
-                  : "border-line bg-surface shadow-xs hover:border-navy-900/25 hover:shadow-sm",
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-navy-900">
-                  <Box className="h-3.5 w-3.5 text-gold-600" />
-                  {tpl.scaleLabel}
-                </span>
-                {active && (
-                  <span className="rounded-full bg-gold-500 px-2 py-0.5 text-[10px] font-extrabold text-navy-950">
-                    Dipilih
-                  </span>
-                )}
-              </div>
-              <div className="mt-1 text-[11px] font-semibold text-navy-800">{tpl.venueTitle}</div>
-              <div className="mt-0.5 text-[11px] text-muted">
-                {tpl.seatingMode === "numbered" ? "Numbered Seating" : "VVIP / VIP / CAT"} ·{" "}
-                {tpl.capacityHint}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Select
+            id="venue-layout-select"
+            value={selected}
+            onChange={(e) => onChange(e.target.value as EventCategory)}
+            className="flex-1 text-xs font-semibold"
+          >
+            {VENUE_TEMPLATE_ORDER.map((slug) => {
+              const tpl = VENUE_LAYOUTS[slug];
+              return (
+                <option key={slug} value={slug}>
+                  {tpl.scaleLabel} — {tpl.venueTitle} ({tpl.capacityHint})
+                </option>
+              );
+            })}
+          </Select>
 
-      <VenueLayoutSummaryCard
-        template={selected}
-        venueName={venueName}
-        zones={activeZones}
-        compact
-      />
+          <div className="shrink-0">
+            <Venue3DTrigger
+              eventId="preview"
+              eventTitle={venueName ? `Preview 3D · ${venueName}` : layout.venueTitle}
+              category={selected}
+              ticketTypes={previewTickets}
+              variant="navy"
+              mode="button"
+              previewOnly
+            />
+          </div>
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-muted">
+          <strong className="text-navy-900">{layout.venueTitle}:</strong> {layout.formatLabel} ·{" "}
+          {layout.capacityHint}
+        </p>
+      </div>
 
       {/* Fixed Zone Capacity Editor (zones & physical capacity only — prices are set per Event) */}
       {onZonesChange && (

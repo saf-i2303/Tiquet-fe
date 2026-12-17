@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Clock, Receipt, RotateCcw, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Info, Receipt, RotateCcw, XCircle } from "lucide-react";
 import { RefundStatusBadge } from "@/components/admin/refund-status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,14 @@ import {
   type ApiRefundableOrder,
   type RefundRecord,
 } from "@/services/refund.service";
+
+function formatOrderRef(id: string): string {
+  return `ORD-${id.slice(0, 8).toUpperCase()}`;
+}
+
+function formatRefundRef(id: string): string {
+  return `RFD-${id.slice(0, 8).toUpperCase()}`;
+}
 
 export default function CustomerRefundsPage() {
   const [refunds, setRefunds] = useState<RefundRecord[]>([]);
@@ -105,6 +113,30 @@ export default function CustomerRefundsPage() {
         }
       />
 
+      <Card className="mb-6 border-gold-400/40 bg-gold-500/5 p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <Info className="mt-0.5 h-5 w-5 shrink-0 text-gold-600" aria-hidden="true" />
+          <div className="space-y-1 text-xs leading-relaxed text-muted sm:text-sm">
+            <p className="font-bold text-navy-900">Ketentuan Pengembalian Dana (Refund)</p>
+            <ul className="list-disc space-y-1 pl-4">
+              <li>
+                Pengembalian dana berlaku <strong>penuh per pesanan (full refund)</strong> untuk
+                kondisi khusus seperti pembatalan atau perubahan jadwal konser oleh penyelenggara.
+              </li>
+              <li>
+                Hanya berlaku untuk pesanan berstatus <strong>lunas</strong> yang{" "}
+                <strong>belum pernah check-in</strong> di gate venue.
+              </li>
+              <li>
+                Setiap pengajuan wajib melalui verifikasi dan persetujuan{" "}
+                <strong>Super Admin</strong>. Setelah diproses, seluruh QR tiket pada pesanan
+                tersebut otomatis dinonaktifkan (void).
+              </li>
+            </ul>
+          </div>
+        </div>
+      </Card>
+
       {isLoading && (
         <Alert tone="info" className="mb-5">
           Memuat data refund...
@@ -181,8 +213,10 @@ export default function CustomerRefundsPage() {
               <tbody>
                 {eligible.map((order) => (
                   <tr key={order.id} className="table-row">
-                    <td className="td font-mono text-xs">{order.id}</td>
-                    <td className="td text-sm capitalize">{order.status}</td>
+                    <td className="td font-mono text-xs font-semibold text-navy-900" title={order.id}>
+                      {formatOrderRef(order.id)}
+                    </td>
+                    <td className="td text-sm">Lunas</td>
                     <td className="td">
                       <Price value={order.total} />
                     </td>
@@ -214,7 +248,7 @@ export default function CustomerRefundsPage() {
         <Card className="mb-6 p-5 sm:p-6">
           <CardHeader
             title="Form pengajuan refund"
-            description={`Pesanan ${selectedOrder.id} · ${new Intl.NumberFormat("id-ID", {
+            description={`Pesanan ${formatOrderRef(selectedOrder.id)} · ${new Intl.NumberFormat("id-ID", {
               style: "currency",
               currency: "IDR",
               maximumFractionDigits: 0,
@@ -289,8 +323,12 @@ export default function CustomerRefundsPage() {
               <tbody>
                 {refunds.map((refund) => (
                   <tr key={refund.id} className="table-row">
-                    <td className="td font-mono text-xs">{refund.id}</td>
-                    <td className="td font-mono text-xs">{refund.orderId}</td>
+                    <td className="td font-mono text-xs font-semibold text-navy-900" title={refund.id}>
+                      {formatRefundRef(refund.id)}
+                    </td>
+                    <td className="td font-mono text-xs font-semibold text-navy-800" title={refund.orderId}>
+                      {formatOrderRef(refund.orderId)}
+                    </td>
                     <td className="td">
                       <Price value={refund.amount} />
                     </td>

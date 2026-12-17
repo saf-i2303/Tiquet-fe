@@ -51,6 +51,8 @@ export interface Event {
   featured?: boolean;
   /** URL banner event dari backend. Falls back to a category gradient when absent. */
   imageUrl?: string;
+  /** URL poster seatmap / denah venue event dari backend (opsional). */
+  seatmapUrl?: string;
   /** Short promo line shown on covers and the featured banner. */
   promoLabel?: string;
   rating: number;

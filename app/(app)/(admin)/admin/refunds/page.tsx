@@ -4,9 +4,8 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Clock, RotateCcw, XCircle } from "lucide-react";
 import { RefundStatusBadge } from "@/components/admin/refund-status-badge";
-import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { Alert } from "@/components/ui/alert";
-import { Card, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
@@ -59,13 +58,6 @@ export default function AdminRefundsPage({
   }, [status]);
 
   const filtered = refunds;
-
-  const statusData: DonutSlice[] = [
-    { label: "Diajukan", value: stats.requested, color: "#fbbf24" },
-    { label: "Disetujui", value: stats.inProgress, color: "#2563eb" },
-    { label: "Selesai", value: stats.completed, color: "#047857" },
-    { label: "Ditolak", value: stats.rejected, color: "#f87171" },
-  ].filter((slice) => slice.value > 0);
 
   return (
     <main className="section-stack">
@@ -121,20 +113,6 @@ export default function AdminRefundsPage({
         />
       </div>
 
-      <Card className="mb-6 p-5">
-        <CardHeader
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              Komposisi status refund
-            </span>
-          }
-          description="Sebaran pengajuan refund berdasarkan status penanganan."
-        />
-        <div className="mt-4">
-          <DonutChart data={statusData} centerLabel="pengajuan" />
-        </div>
-      </Card>
-
       <FilterBar
         className="mb-5"
         chips={refundStatusFilters.map((filter) => ({
@@ -169,15 +147,19 @@ export default function AdminRefundsPage({
               <tbody>
                 {filtered.map((refund) => (
                   <tr key={refund.id} className="table-row">
-                    <td className="td font-mono text-xs">{refund.id}</td>
-                    <td className="td font-mono text-xs">{refund.orderId}</td>
+                    <td className="td font-mono text-xs font-semibold text-navy-900" title={refund.id}>
+                      RFD-{refund.id.slice(0, 8).toUpperCase()}
+                    </td>
+                    <td className="td font-mono text-xs font-semibold text-navy-800" title={refund.orderId}>
+                      ORD-{refund.orderId.slice(0, 8).toUpperCase()}
+                    </td>
                     <td className="td">
-                      <div className="text-sm font-semibold text-navy-900">
-                        {refund.customerName || refund.customerId}
+                      <div className="text-sm font-semibold text-navy-900" title={refund.customerId}>
+                        {refund.customerName || `USR-${refund.customerId.slice(0, 8).toUpperCase()}`}
                       </div>
-                      <div className="text-xs text-muted">
-                        {refund.organizerName ?? "Organizer tidak tercantum"}
-                      </div>
+                      {refund.organizerName && (
+                        <div className="text-xs text-muted">{refund.organizerName}</div>
+                      )}
                     </td>
                     <td className="td">
                       <Price value={refund.amount} />
