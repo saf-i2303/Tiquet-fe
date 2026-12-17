@@ -442,6 +442,12 @@ export default function OrganizerVenuesPage() {
                   setLatitude(nextLat);
                   setLongitude(nextLng);
                 }}
+                onSelectAddress={(fullAddress, detectedCity) => {
+                  setDraftAddress(fullAddress);
+                  if (detectedCity && !draftCity.trim()) {
+                    setDraftCity(detectedCity);
+                  }
+                }}
               />
 
               <Field

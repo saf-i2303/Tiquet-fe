@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Check, Lock, LogIn, ShieldCheck, Tag, Ticket, UserRound, X } from "lucide-react";
 import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Price } from "@/components/ui/price";
 import { QuantityStepper } from "@/components/ui/quantity-stepper";
 import { ApiError, getApiErrorMessage, getUserFromStorage } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, formatRupiah } from "@/lib/utils";
 import {
   clearGuestIdempotencyKey,
   clearTicketSelectionDraft,
@@ -51,6 +51,9 @@ export function TicketSelector({
   error?: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlVoucher = (searchParams.get("voucher") ?? "").trim().toUpperCase();
+  const urlMinSubtotal = Number(searchParams.get("min") ?? 0);
   const { user } = useAuth();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
@@ -64,10 +67,11 @@ export function TicketSelector({
     tax_rate_percent: 10,
     currency: "IDR",
   });
-  const [voucherInput, setVoucherInput] = useState("");
+  const [voucherInput, setVoucherInput] = useState(urlVoucher);
   const [appliedVoucher, setAppliedVoucher] = useState<ValidateVoucherResult | null>(null);
   const [voucherLoading, setVoucherLoading] = useState(false);
   const [voucherError, setVoucherError] = useState("");
+  const autoAppliedKeyRef = useRef("");
 
   useEffect(() => {
     let active = true;
@@ -128,8 +132,33 @@ export function TicketSelector({
 
   const session = user ?? getUserFromStorage();
 
+  // Auto-apply voucher from ?voucher= query param once the logged-in buyer selects tickets.
+  useEffect(() => {
+    if (!urlVoucher || !session || subtotal <= 0) return;
+    const key = `${urlVoucher}:${subtotal}`;
+    if (autoAppliedKeyRef.current === key) return;
+    autoAppliedKeyRef.current = key;
+    let active = true;
+    void validateVoucherForCustomer(eventId, urlVoucher, subtotal)
+      .then((res) => {
+        if (!active) return;
+        setAppliedVoucher(res);
+        setVoucherInput(res.code);
+        setVoucherError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAppliedVoucher(null);
+        setVoucherError(getApiErrorMessage(err, "Syarat minimum transaksi voucher belum terpenuhi."));
+      });
+    return () => {
+      active = false;
+    };
+  }, [eventId, session, subtotal, urlVoucher]);
+
   // Recalculate discount/tax/total dynamically matching BE pricing policy.
-  const discountAmount = appliedVoucher && session ? Math.min(appliedVoucher.discount_amount, subtotal) : 0;
+  const effectiveVoucher = subtotal > 0 ? appliedVoucher : null;
+  const discountAmount = effectiveVoucher && session ? Math.min(effectiveVoucher.discount_amount, subtotal) : 0;
   const taxableAmount = Math.max(0, subtotal - discountAmount);
   const platformFee = subtotal > 0 ? pricing.platform_fee : 0;
   const taxAmount =
@@ -277,6 +306,32 @@ export function TicketSelector({
               ? "Pilih minimal satu tiket sebelum lanjut."
               : "Tiket yang kamu pilih tidak tersedia. Coba jumlah lain."}
           </Alert>
+        )}
+
+        {urlVoucher && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-gold-400/50 bg-gold-500/10 px-4 py-3 text-xs">
+            <div className="flex items-center gap-2 text-navy-900">
+              <Tag className="h-4 w-4 shrink-0 text-gold-600" aria-hidden="true" />
+              {effectiveVoucher ? (
+                <span>
+                  Promo <strong className="font-mono font-bold">{effectiveVoucher.code}</strong>{" "}
+                  aktif! Kamu hemat{" "}
+                  <strong className="text-emerald-700">
+                    {formatRupiah(effectiveVoucher.discount_amount)}
+                  </strong>
+                  .
+                </span>
+              ) : (
+                <span>
+                  Kode promo <strong className="font-mono font-bold">{urlVoucher}</strong> sudah
+                  terisi otomatis.{" "}
+                  {urlMinSubtotal > 0
+                    ? `Pilih tiket minimal ${formatRupiah(urlMinSubtotal)} agar diskon langsung aktif.`
+                    : "Pilih minimal 1 tiket agar diskon langsung aktif."}
+                </span>
+              )}
+            </div>
+          </div>
         )}
 
         <Venue3DTrigger

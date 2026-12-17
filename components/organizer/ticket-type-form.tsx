@@ -13,12 +13,6 @@ import { VENUE_LAYOUTS } from "@/lib/venue-3d-layouts";
 import { saveTicketType } from "@/services/eventServices";
 import type { EventCategory, TicketType } from "@/types/event";
 
-const WAVE_PRESETS = [
-  { name: "Early Bird", description: "Gelombang harga spesial periode awal dengan kuota terbatas.", quota: 100 },
-  { name: "Presale", description: "Gelombang presale sebelum harga normal dibuka.", quota: 200 },
-  { name: "Regular", description: "Tiket akses standar area utama pertunjukan.", quota: 300 },
-];
-
 export function TicketTypeForm({
   eventId,
   eventDate,
@@ -138,63 +132,53 @@ export function TicketTypeForm({
 
       <Card className="space-y-5 p-5 shadow-md sm:p-6">
         <CardHeader
-          title={ticket ? `Edit kelas tiket: ${ticket.name}` : "Tambah kelas & harga tiket"}
-          description="Atur harga (IDR), kuota, deskripsi, dan periode penjualan untuk kelas tiket atau gelombang promo."
+          title={ticket ? `Edit zona tiket: ${ticket.name}` : "Tambah zona & harga tiket"}
+          description="Atur 1 harga final (IDR), kuota, dan periode jual untuk setiap zona penonton sesuai denah venue 3D."
         />
 
-        {!ticket && (
+        {!ticket && layoutTemplate && (VENUE_LAYOUTS[layoutTemplate]?.tiers.length ?? 0) > 0 && (
           <div className="space-y-2 rounded-xl border border-line bg-canvas/70 p-3">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-navy-800">
               <Sparkles className="h-3.5 w-3.5 text-gold-600" />
-              Isi Cepat Gelombang / Zona Venue
+              Pilih Zona Bawaan Venue 3D
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {WAVE_PRESETS.map((preset) => (
+              {VENUE_LAYOUTS[layoutTemplate].tiers.map((tier) => (
                 <button
-                  key={preset.name}
+                  key={tier.code}
                   type="button"
                   onClick={() => {
-                    setName(preset.name);
-                    if (!totalQuota) setTotalQuota(String(preset.quota));
-                    if (!description) setDescription(preset.description);
+                    setName(tier.defaultName);
+                    setTotalQuota(String(tier.defaultQuota));
+                    setDescription(tier.description);
                   }}
-                  className="cursor-pointer rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
+                  className="cursor-pointer rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-1 text-[11px] font-bold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
                 >
-                  + {preset.name}
+                  + {tier.defaultName}
                 </button>
               ))}
-              {layoutTemplate &&
-                VENUE_LAYOUTS[layoutTemplate]?.tiers.map((tier) => (
-                  <button
-                    key={tier.code}
-                    type="button"
-                    onClick={() => {
-                      setName(tier.defaultName);
-                      setTotalQuota(String(tier.defaultQuota));
-                      setDescription(tier.description);
-                    }}
-                    className="cursor-pointer rounded-full border border-gold-500/40 bg-gold-500/10 px-2.5 py-1 text-[11px] font-bold text-navy-900 shadow-2xs transition hover:border-gold-500 hover:shadow-sm"
-                  >
-                    Zona: {tier.defaultName}
-                  </button>
-                ))}
             </div>
           </div>
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nama kelas tiket" htmlFor="name" error={fieldErrors.name}>
+          <Field label="Nama zona / kelas tiket" htmlFor="name" error={fieldErrors.name}>
             <Input
               id="name"
               name="name"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Contoh: VIP Seated / Festival Early Bird"
+              placeholder="Contoh: VIP Seated / Festival Standing"
             />
           </Field>
 
-          <Field label="Harga (IDR)" htmlFor="price" error={fieldErrors.price}>
+          <Field
+            label="Harga final (IDR)"
+            htmlFor="price"
+            error={fieldErrors.price}
+            hint="1 harga final per tiket di zona ini."
+          >
             <Input
               id="price"
               name="price"

@@ -39,6 +39,7 @@ export interface ApiEvent {
   title: string;
   description?: string;
   banner_url?: string | null;
+  seatmap_url?: string | null;
   start_at: string;
   end_at?: string;
   status: string;
@@ -61,6 +62,7 @@ export interface ApiOrganizerEvent {
   title: string;
   description?: string;
   banner_url?: string | null;
+  seatmap_url?: string | null;
   start_at: string;
   end_at?: string;
   status: string;
@@ -203,6 +205,10 @@ export function toEvent(item: ApiEvent, tickets: TicketTypeRecord[] = []): Event
       resolveEventImageUrl(item.banner_url),
       item.updated_at,
     ),
+    seatmapUrl: withImageVersion(
+      resolveEventImageUrl(item.seatmap_url),
+      item.updated_at,
+    ),
   };
   return withTicketStats(base, tickets, item.id);
 }
@@ -245,6 +251,10 @@ export function toOrganizerEvent(
       rating: 0,
       imageUrl: withImageVersion(
         resolveEventImageUrl(item.banner_url),
+        item.updated_at,
+      ),
+      seatmapUrl: withImageVersion(
+        resolveEventImageUrl(item.seatmap_url),
         item.updated_at,
       ),
     },
@@ -673,6 +683,29 @@ export async function cancelEvent(id: string, reason: string): Promise<ApiEvent>
 }
 
 /* ------------------------------- Event banner ------------------------------ */
+
+export interface EventSeatmapUploadResult {
+  id: string;
+  seatmap_url: string;
+}
+
+/**
+ * POST /api/v1/organizer/events/:id/seatmap
+ * Multipart dengan field `file`; backend menerima JPEG/PNG/WebP maks 5 MiB.
+ */
+export async function uploadEventSeatmap(
+  eventId: string,
+  file: File,
+): Promise<EventSeatmapUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return unwrap(
+    await api.upload<ApiResponse<EventSeatmapUploadResult>>(
+      `/organizer/events/${encodeURIComponent(eventId)}/seatmap`,
+      formData,
+    ),
+  );
+}
 
 export interface EventBannerUploadResult {
   id: string;

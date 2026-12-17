@@ -22,6 +22,7 @@ import {
   listEventCategories,
   saveEvent,
   uploadEventBanner,
+  uploadEventSeatmap,
   type ApiCategory,
 } from "@/services/eventServices";
 import { listVenues, type VenueRecord } from "@/services/venueServices";
@@ -42,6 +43,9 @@ export function EventForm({
   const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [seatmapFile, setSeatmapFile] = useState<File | null>(null);
+  const [seatmapPreview, setSeatmapPreview] = useState<string | null>(null);
+  const [seatmapError, setSeatmapError] = useState<string | null>(null);
   const [categories, setCategories] = useState<ApiCategory[]>([]);
   const [venues, setVenues] = useState<VenueRecord[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -161,6 +165,13 @@ export function EventForm({
         return;
       }
     }
+    if (seatmapFile) {
+      const validationError = validateBannerFile(seatmapFile);
+      if (validationError) {
+        setSeatmapError(validationError);
+        return;
+      }
+    }
 
     setSubmitting(true);
     try {
@@ -187,6 +198,21 @@ export function EventForm({
         } catch (uploadError) {
           const message = getApiErrorMessage(uploadError, "Banner gagal diunggah.");
           setErrorMsg(`Event tersimpan, tetapi banner gagal diunggah. ${message}`);
+          onSaved?.();
+          setSubmitting(false);
+          return;
+        }
+      }
+
+      if (seatmapFile) {
+        try {
+          const prepared = await prepareBannerFile(seatmapFile);
+          await uploadEventSeatmap(saved.id, prepared);
+          setSeatmapFile(null);
+          setSeatmapPreview(null);
+        } catch (uploadError) {
+          const message = getApiErrorMessage(uploadError, "Poster seatmap gagal diunggah.");
+          setErrorMsg(`Event tersimpan, tetapi poster seatmap gagal diunggah. ${message}`);
           onSaved?.();
           setSubmitting(false);
           return;
@@ -224,6 +250,12 @@ export function EventForm({
     };
   }, [bannerPreview]);
 
+  useEffect(() => {
+    return () => {
+      if (seatmapPreview) URL.revokeObjectURL(seatmapPreview);
+    };
+  }, [seatmapPreview]);
+
   function handleBannerChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
     setBannerError(null);
@@ -246,7 +278,30 @@ export function EventForm({
     setBannerPreview(URL.createObjectURL(file));
   }
 
+  function handleSeatmapChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    setSeatmapError(null);
+    if (seatmapPreview) {
+      URL.revokeObjectURL(seatmapPreview);
+      setSeatmapPreview(null);
+    }
+    if (!file) {
+      setSeatmapFile(null);
+      return;
+    }
+    const validationError = validateBannerFile(file);
+    if (validationError) {
+      setSeatmapFile(null);
+      e.target.value = "";
+      setSeatmapError(validationError);
+      return;
+    }
+    setSeatmapFile(file);
+    setSeatmapPreview(URL.createObjectURL(file));
+  }
+
   const currentBanner = bannerPreview || event?.imageUrl || null;
+  const currentSeatmap = seatmapPreview || event?.seatmapUrl || null;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
@@ -492,77 +547,133 @@ export function EventForm({
       </Card>
 
       <Card className="space-y-5 p-5 sm:p-6">
-        <CardHeader title="Status publikasi" description="Tentukan kondisi event setelah disimpan." />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {isPublished ? (
-            <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
-              <input
-                type="radio"
-                name="status"
-                value="published"
-                checked={status === "published"}
-                onChange={() => setStatus("published")}
-                className="mt-0.5 h-4 w-4 accent-gold-500"
+        <CardHeader
+          title="Poster Seatmap / Denah Konser (Opsional)"
+          description="Unggah gambar denah tempat duduk & zona konser agar pembeli bisa melihat peta seatmap secara jelas di halaman event."
+        />
+
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,280px)_1fr] sm:items-start">
+          <div className="overflow-hidden rounded-control border border-line bg-canvas">
+            {currentSeatmap ? (
+              // eslint-disable-next-line @next/next/no-img-element -- preview can be blob/data/local API path
+              <img
+                src={currentSeatmap}
+                alt={seatmapPreview ? "Preview poster seatmap baru" : `Seatmap ${event?.title ?? "event"}`}
+                className="aspect-[16/9] h-full w-full object-contain bg-surface"
               />
-              <span>
-                <span className="block text-sm font-semibold text-navy-900">Tetap tayang</span>
-                <span className="block text-xs text-muted">
-                  Simpan perubahan yang diizinkan pada event tayang.
-                </span>
-              </span>
-            </label>
-          ) : (
-            <>
+            ) : (
+              <div className="flex aspect-[16/9] items-center justify-center text-muted">
+                <div className="flex flex-col items-center gap-2 px-4 text-center">
+                  <ImagePlus className="h-6 w-6" aria-hidden="true" />
+                  <span className="text-xs">Belum ada poster seatmap</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-3">
+            <Field
+              label="Unggah poster seatmap"
+              htmlFor="seatmap"
+              hint="Format JPG, PNG, atau WebP. Maksimal 5 MiB. Tampil di halaman detail event dengan fitur zoom."
+            >
+              <Input
+                id="seatmap"
+                name="seatmap"
+                type="file"
+                accept={BANNER_ACCEPT}
+                onChange={handleSeatmapChange}
+              />
+            </Field>
+            {seatmapPreview && (
+              <p className="text-xs text-muted">
+                Preview menampilkan poster seatmap baru. Akan diunggah otomatis setelah event disimpan.
+              </p>
+            )}
+            {!seatmapPreview && event?.seatmapUrl && (
+              <p className="text-xs text-muted">
+                Poster seatmap saat ini akan tetap dipakai jika Anda tidak memilih file baru.
+              </p>
+            )}
+            {seatmapError && <Alert tone="danger">{seatmapError}</Alert>}
+          </div>
+        </div>
+      </Card>
+
+      {event && (
+        <Card className="space-y-5 p-5 sm:p-6">
+          <CardHeader title="Status publikasi" description="Tentukan kondisi event setelah disimpan." />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {isPublished ? (
               <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
                 <input
                   type="radio"
                   name="status"
-                  value="draft"
-                  checked={status === "draft"}
-                  onChange={() => setStatus("draft")}
+                  value="published"
+                  checked={status === "published"}
+                  onChange={() => setStatus("published")}
                   className="mt-0.5 h-4 w-4 accent-gold-500"
                 />
                 <span>
-                  <span className="block text-sm font-semibold text-navy-900">
-                    Simpan sebagai draft
-                  </span>
+                  <span className="block text-sm font-semibold text-navy-900">Tetap tayang</span>
                   <span className="block text-xs text-muted">
-                    Venue &amp; deskripsi bisa dilengkapi sebelum moderasi.
+                    Simpan perubahan yang diizinkan pada event tayang.
                   </span>
                 </span>
               </label>
-              <label
-                title={!isVerified ? "Tersedia setelah akun terverifikasi" : undefined}
-                className={`flex items-start gap-3 rounded-control border border-line p-3 transition ${
-                  isVerified
-                    ? "cursor-pointer has-checked:border-navy-900/30 has-checked:bg-canvas"
-                    : "cursor-not-allowed opacity-60"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="status"
-                  value="pending"
-                  disabled={!isVerified}
-                  checked={isVerified && status === "pending"}
-                  onChange={() => isVerified && setStatus("pending")}
-                  className="mt-0.5 h-4 w-4 accent-gold-500"
-                />
-                <span>
-                  <span className="block text-sm font-semibold text-navy-900">
-                    Ajukan event untuk tayang
+            ) : (
+              <>
+                <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-3 transition has-checked:border-navy-900/30 has-checked:bg-canvas">
+                  <input
+                    type="radio"
+                    name="status"
+                    value="draft"
+                    checked={status === "draft"}
+                    onChange={() => setStatus("draft")}
+                    className="mt-0.5 h-4 w-4 accent-gold-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-navy-900">
+                      Simpan sebagai draft
+                    </span>
+                    <span className="block text-xs text-muted">
+                      Venue &amp; deskripsi bisa dilengkapi sebelum moderasi.
+                    </span>
                   </span>
-                  <span className="block text-xs text-muted">
-                    {isVerified
-                      ? "Super admin akan meninjau event (wajib isi venue, deskripsi, dan minimal 1 kategori tiket)."
-                      : "Tersedia setelah akun terverifikasi."}
+                </label>
+                <label
+                  title={!isVerified ? "Tersedia setelah akun terverifikasi" : undefined}
+                  className={`flex items-start gap-3 rounded-control border border-line p-3 transition ${
+                    isVerified
+                      ? "cursor-pointer has-checked:border-navy-900/30 has-checked:bg-canvas"
+                      : "cursor-not-allowed opacity-60"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="status"
+                    value="pending"
+                    disabled={!isVerified}
+                    checked={isVerified && status === "pending"}
+                    onChange={() => isVerified && setStatus("pending")}
+                    className="mt-0.5 h-4 w-4 accent-gold-500"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-navy-900">
+                      Ajukan event untuk tayang
+                    </span>
+                    <span className="block text-xs text-muted">
+                      {isVerified
+                        ? "Super admin akan meninjau event (wajib isi venue, deskripsi, dan minimal 1 kategori tiket)."
+                        : "Tersedia setelah akun terverifikasi."}
+                    </span>
                   </span>
-                </span>
-              </label>
-            </>
-          )}
-        </div>
-      </Card>
+                </label>
+              </>
+            )}
+          </div>
+        </Card>
+      )}
 
       {errorMsg && (
         <Alert tone="danger">
@@ -595,9 +706,11 @@ export function EventForm({
           <Save className="h-4 w-4" aria-hidden="true" />{" "}
           {submitting
             ? "Menyimpan…"
-            : status === "pending"
-              ? "Ajukan event untuk tayang"
-              : "Simpan sebagai draft"}
+            : !event
+              ? "Simpan & Lanjut Atur Harga Tiket"
+              : status === "pending"
+                ? "Ajukan event untuk tayang"
+                : "Simpan sebagai draft"}
         </Button>
       </div>
     </form>

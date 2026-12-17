@@ -146,6 +146,7 @@ export default function AdminOrganizerDetailPage({
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
   const [confirmApprove, setConfirmApprove] = useState(false);
   const [approveSuccessOpen, setApproveSuccessOpen] = useState(false);
+  const [rejectSuccessOpen, setRejectSuccessOpen] = useState(false);
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [submittingDecision, setSubmittingDecision] = useState(false);
@@ -200,16 +201,17 @@ export default function AdminOrganizerDetailPage({
   }, []);
 
   useEffect(() => {
-    if (!modalOpen && !approveSuccessOpen) return;
+    if (!modalOpen && !approveSuccessOpen && !rejectSuccessOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setModalOpen(false);
         setApproveSuccessOpen(false);
+        setRejectSuccessOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [modalOpen, approveSuccessOpen]);
+  }, [modalOpen, approveSuccessOpen, rejectSuccessOpen]);
 
   useEffect(() => {
     let active = true;
@@ -351,6 +353,7 @@ export default function AdminOrganizerDetailPage({
       setActionSuccess(
         "Pengajuan verifikasi ditolak. Alasan dikirim ke organizer & tercatat di audit log.",
       );
+      setRejectSuccessOpen(true);
       router.refresh();
     } catch (err) {
       setActionError(getApiErrorMessage(err, "Gagal menolak verifikasi organizer."));
@@ -432,9 +435,10 @@ export default function AdminOrganizerDetailPage({
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-muted">
                 <span className="rounded-md border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold shadow-2xs">
-                  {organizer.id}
+                  EO-{organizer.id.slice(0, 8).toUpperCase()}
                 </span>
                 <span>· {isBusiness ? "Badan Usaha" : "Perorangan"}</span>
+                {organizer.city && <span>· {organizer.city}</span>}
               </div>
             </div>
           </div>
@@ -1055,6 +1059,54 @@ export default function AdminOrganizerDetailPage({
                 className="flex-1 shadow-sm"
               >
                 Lihat Profil EO
+              </Button>
+              <ButtonLink href="/admin/organizers" className="flex-1 shadow-md">
+                Kembali ke Antrean
+              </ButtonLink>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rejection Success Pop-up Modal */}
+      {rejectSuccessOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pengajuan Organizer Ditolak"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 p-4 backdrop-blur-xs"
+        >
+          <div className="relative w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setRejectSuccessOpen(false)}
+              aria-label="Tutup pop-up"
+              className="absolute right-4 top-4 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-line bg-canvas text-navy-900 transition hover:bg-surface"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-danger-soft text-danger shadow-md">
+              <XCircle className="h-8 w-8" />
+            </div>
+
+            <h2 className="mt-4 font-display text-lg font-extrabold text-navy-900">
+              Pengajuan Organizer Ditolak
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              Pengajuan <strong className="font-bold text-navy-900">{organizer.name}</strong> telah
+              ditolak. Alasan penolakan sudah dikirimkan ke EO agar dapat memperbaiki dokumen dan
+              mengajukan ulang.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRejectSuccessOpen(false)}
+                className="flex-1 shadow-sm"
+              >
+                Tetap di Halaman
               </Button>
               <ButtonLink href="/admin/organizers" className="flex-1 shadow-md">
                 Kembali ke Antrean

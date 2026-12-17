@@ -2,9 +2,8 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Building2, Clock, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, Building2, Clock, Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
-import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,11 +12,10 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { PageHeader } from "@/components/ui/page-header";
-import { Price } from "@/components/ui/price";
 import { StatTile } from "@/components/ui/stat-tile";
 import { getApiErrorMessage } from "@/lib/api";
 import { organizerStatusMeta } from "@/lib/constants";
-import { formatDate, formatRupiah, formatRupiahShort } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { getOrganizersList } from "@/services/adminServices";
 
 const STATUS_PRIORITY: Record<string, number> = {
@@ -126,8 +124,6 @@ export default function AdminOrganizersPage({
     .slice()
     .sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9));
 
-  const totalRevenue = organizers.reduce((total, organizer) => total + organizer.revenue, 0);
-
   const statusPalette: Record<string, string> = {
     pending: "#fbbf24",
     verified: "#047857",
@@ -142,18 +138,6 @@ export default function AdminOrganizersPage({
       color: statusPalette[key],
     }))
     .filter((slice) => slice.value > 0);
-
-  const topRows = organizers
-    .filter((organizer) => organizer.revenue > 0)
-    .slice()
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, 6)
-    .map((organizer) => ({
-      id: organizer.id,
-      label: organizer.name,
-      value: organizer.revenue,
-      hint: `${organizer.events} event · ${organizer.city || "Indonesia"}`,
-    }));
 
   const heading = (
     <PageHeader
@@ -211,17 +195,27 @@ export default function AdminOrganizersPage({
               <span>
                 PIC / Owner: <strong className="font-semibold text-navy-900">{organizer.ownerName || "—"}</strong>
               </span>
-              {organizer.city && <span className="font-medium text-navy-800">{organizer.city}</span>}
               <span>Daftar {formatDate(organizer.joinedAt, { dateStyle: "medium" })}</span>
             </div>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium text-muted">
-              <span className="flex items-center gap-1">
-                <Users className="h-3 w-3" /> {organizer.members.length} anggota
-              </span>
-              <span>{organizer.events} event</span>
-              <span className="font-semibold text-navy-800">
-                <Price value={organizer.revenue} /> GMV
-              </span>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-muted">
+              {organizer.email && (
+                <span className="inline-flex items-center gap-1">
+                  <Mail className="h-3 w-3 shrink-0" /> {organizer.email}
+                </span>
+              )}
+              {organizer.phone && (
+                <span className="inline-flex items-center gap-1">
+                  <Phone className="h-3 w-3 shrink-0" /> {organizer.phone}
+                </span>
+              )}
+              {organizer.city && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3 w-3 shrink-0" /> {organizer.city}
+                </span>
+              )}
+              {organizer.status === "verified" && (
+                <span className="font-semibold text-navy-800">{organizer.events} event</span>
+              )}
             </div>
           </div>
 
@@ -251,7 +245,7 @@ export default function AdminOrganizersPage({
         </Alert>
       )}
 
-      <div className="stat-grid mb-6">
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <StatTile
           label="Menunggu approval"
           value={counts.pending}
@@ -272,7 +266,6 @@ export default function AdminOrganizersPage({
           hint={`${counts.draft} draf · ${counts.rejected} ditolak`}
           icon={<BadgeCheck className="h-4 w-4" />}
         />
-        <StatTile label="Total GMV EO" value={formatRupiah(totalRevenue)} hint="Akumulasi" tone="blue" />
       </div>
 
       <FilterBar
@@ -325,7 +318,7 @@ export default function AdminOrganizersPage({
         <div className="space-y-3">{filtered.map(renderOrganizerCard)}</div>
       )}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      <div className="mt-8">
         <Card className="p-5 shadow-md">
           <CardHeader
             title="Distribusi status verifikasi"
@@ -333,16 +326,6 @@ export default function AdminOrganizersPage({
           />
           <div className="mt-4">
             <DonutChart data={statusSlices} centerLabel="organizer" />
-          </div>
-        </Card>
-
-        <Card className="p-5 shadow-md">
-          <CardHeader
-            title="GMV per organizer"
-            description="Organizer dengan kontribusi penjualan terbesar."
-          />
-          <div className="mt-4">
-            <HorizontalBarChart data={topRows} formatValue={formatRupiahShort} />
           </div>
         </Card>
       </div>

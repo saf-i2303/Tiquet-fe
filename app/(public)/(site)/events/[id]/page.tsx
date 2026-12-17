@@ -14,6 +14,7 @@ import {
 import { CategoryIcon } from "@/components/event/category-icon";
 import { EventDetailTabs } from "@/components/event/event-detail-tabs";
 import { EventReviewsSection } from "@/components/event/event-reviews-section";
+import { SeatmapPosterCard } from "@/components/event/seatmap-poster-card";
 import { Venue3DTrigger } from "@/components/event/venue-3d-modal";
 import { VenueMapPicker } from "@/components/organizer/venue-map-picker";
 import { Avatar } from "@/components/ui/avatar";
@@ -256,6 +257,10 @@ export default async function EventDetailPage({ params }: { params: Promise<{ id
                 mode="banner"
                 className="mt-4"
               />
+
+              {event.seatmapUrl && (
+                <SeatmapPosterCard seatmapUrl={event.seatmapUrl} eventTitle={event.title} />
+              )}
 
             <div className="mt-4 space-y-3">
               {event.ticketTypes.map((ticket) => {

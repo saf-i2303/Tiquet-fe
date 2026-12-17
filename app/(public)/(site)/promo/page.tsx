@@ -23,7 +23,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { getApiErrorMessage } from "@/lib/api";
 import { cn, formatDate, formatRupiah } from "@/lib/utils";
 import { getEvents } from "@/services/eventServices";
-import { listPublicVouchers, type PublicVoucherItem } from "@/services/voucherServices";
+import {
+  listMyUsedVoucherIds,
+  listPublicVouchers,
+  type PublicVoucherItem,
+} from "@/services/voucherServices";
 import type { EventWithStats } from "@/types/event";
 
 type PromoFilter = "all" | "percent" | "fixed";
@@ -60,6 +64,7 @@ export default function PromoPage() {
   const isEn = locale === "en";
 
   const [vouchers, setVouchers] = useState<PublicVoucherItem[]>([]);
+  const [usedVoucherIds, setUsedVoucherIds] = useState<Set<string>>(() => new Set());
   const [bestDealEvents, setBestDealEvents] = useState<EventWithStats[]>([]);
   const [filter, setFilter] = useState<PromoFilter>("all");
   const [loading, setLoading] = useState(true);
@@ -71,11 +76,13 @@ export default function PromoPage() {
     Promise.all([
       listPublicVouchers(),
       getEvents({ sort: "cheapest", perPage: 3 }).catch(() => ({ items: [] as EventWithStats[] })),
+      user ? listMyUsedVoucherIds().catch(() => [] as string[]) : Promise.resolve([] as string[]),
     ])
-      .then(([voucherData, dealsData]) => {
+      .then(([voucherData, dealsData, usedIds]) => {
         if (!active) return;
         setVouchers(voucherData);
         setBestDealEvents(dealsData.items ?? []);
+        setUsedVoucherIds(new Set(usedIds));
       })
       .catch((err) => {
         if (active) setErrorMsg(getApiErrorMessage(err, "Gagal memuat daftar promo."));
@@ -86,7 +93,7 @@ export default function PromoPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user]);
 
   const filteredVouchers = useMemo(() => {
     if (filter === "all") return vouchers;
@@ -260,12 +267,15 @@ export default function PromoPage() {
               const remaining = Math.max(0, v.quota - v.used_count);
               const usedPct = v.quota > 0 ? Math.min(100, Math.round((v.used_count / v.quota) * 100)) : 0;
               const isCopied = copiedCode === v.code;
+              const isUsedByMe = usedVoucherIds.has(v.id);
               const { headline, hook } = buildMarketingCopy(v, isEn);
 
               return (
                 <article
                   key={v.id}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface shadow-md transition-all hover:-translate-y-0.5 hover:shadow-xl"
+                  className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface shadow-md transition-all ${
+                    isUsedByMe ? "opacity-75" : "hover:-translate-y-0.5 hover:shadow-xl"
+                  }`}
                 >
                   {/* Top Highlight Strip */}
                   <div className="bg-gradient-to-r from-navy-950 via-navy-900 to-navy-950 px-5 py-4 text-white">
@@ -347,10 +357,13 @@ export default function PromoPage() {
                           type="button"
                           size="sm"
                           variant="outline"
+                          disabled={isUsedByMe}
                           onClick={() => handleCopy(v.code)}
                           className="h-8 shrink-0 px-3 text-xs font-bold shadow-2xs"
                         >
-                          {isCopied ? (
+                          {isUsedByMe ? (
+                            isEn ? "Used" : "Terpakai"
+                          ) : isCopied ? (
                             <>
                               <Check className="h-3.5 w-3.5 text-success" />
                               {isEn ? "Copied" : "Tersalin"}
@@ -364,15 +377,28 @@ export default function PromoPage() {
                         </Button>
                       </div>
 
-                      <ButtonLink
-                        href={`/events/${v.event_id}/tickets`}
-                        variant="navy"
-                        size="sm"
-                        className="w-full font-bold shadow-sm"
-                      >
-                        {isEn ? "Use Promo on Event" : "Pakai Promo & Beli Tiket"}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </ButtonLink>
+                      {isUsedByMe ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled
+                          className="w-full font-bold"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {isEn ? "Already Used" : "Sudah Dipakai"}
+                        </Button>
+                      ) : (
+                        <ButtonLink
+                          href={`/events/${v.event_id}/tickets?voucher=${encodeURIComponent(v.code)}&min=${v.min_subtotal}`}
+                          variant="navy"
+                          size="sm"
+                          className="w-full font-bold shadow-sm"
+                        >
+                          {isEn ? "Use Promo on Event" : "Pakai Promo & Beli Tiket"}
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </ButtonLink>
+                      )}
                     </div>
                   </div>
                 </article>

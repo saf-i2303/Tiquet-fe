@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Clock, ShieldCheck, Ticket } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, ShieldCheck } from "lucide-react";
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart";
 import { HorizontalBarChart } from "@/components/charts/horizontal-bar-chart";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -90,8 +90,6 @@ export default function AdminEventsPage({
     .slice()
     .sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9));
 
-  const ticketsSold = events.reduce((total, event) => total + event.totalSold, 0);
-
   const statusPalette: Record<string, string> = {
     pending: "#fbbf24",
     published: "#047857",
@@ -143,7 +141,7 @@ export default function AdminEventsPage({
         </Alert>
       )}
 
-      <div className="stat-grid mb-6">
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <StatTile
           label="Menunggu moderasi"
           value={counts.pending}
@@ -163,13 +161,6 @@ export default function AdminEventsPage({
           value={counts.all}
           hint={`${counts.rejected} ditolak · ${counts.ended} selesai`}
           icon={<CalendarDays className="h-4 w-4" />}
-        />
-        <StatTile
-          label="Tiket terjual"
-          value={ticketsSold.toLocaleString("id-ID")}
-          hint="Seluruh platform"
-          icon={<Ticket className="h-4 w-4" />}
-          tone="blue"
         />
       </div>
 

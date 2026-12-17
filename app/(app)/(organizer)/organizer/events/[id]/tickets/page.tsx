@@ -10,6 +10,7 @@ import {
   Sparkles,
   Ticket,
   TrendingUp,
+  X,
 } from "lucide-react";
 import { EventVouchersPanel } from "@/components/organizer/event-vouchers-panel";
 import { TicketTypeForm } from "@/components/organizer/ticket-type-form";
@@ -53,6 +54,7 @@ export default function EventTicketsPage({
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [submitSuccessOpen, setSubmitSuccessOpen] = useState(false);
   const [bulkCreating, setBulkCreating] = useState(false);
   const [zonePrices, setZonePrices] = useState<Record<string, string>>({});
 
@@ -169,6 +171,7 @@ export default function EventTicketsPage({
       setActionSuccess(
         "Event berhasil diajukan untuk moderasi admin! Setelah disetujui, event akan tampil di katalog publik.",
       );
+      setSubmitSuccessOpen(true);
       refreshEvent();
     } catch (err) {
       setActionError(getApiErrorMessage(err, "Gagal mengajukan event untuk moderasi."));
@@ -218,9 +221,9 @@ export default function EventTicketsPage({
       </div>
 
       <PageHeader
-        kicker="Kelas & harga tiket"
+        kicker="Zona & harga tiket"
         title={`Tiket · ${ownedEvent.title}`}
-        subtitle="Atur harga, kuota, periode penjualan, gelombang Early Bird/Presale, dan kode voucher event."
+        subtitle="Atur harga final per zona, kuota, periode penjualan, dan kode voucher promo event."
         className="mt-4"
         action={
           (ownedEvent.status === "draft" || ownedEvent.status === "rejected") && (
@@ -456,6 +459,54 @@ export default function EventTicketsPage({
       </div>
 
       <EventVouchersPanel eventId={ownedEvent.id} />
+
+      {/* Pop-up Konfirmasi Event Berhasil Diajukan Tayang */}
+      {submitSuccessOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Event Berhasil Diajukan"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 p-4 backdrop-blur-xs"
+        >
+          <div className="relative w-full max-w-md rounded-2xl border border-line bg-surface p-6 text-center shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setSubmitSuccessOpen(false)}
+              aria-label="Tutup pop-up"
+              className="absolute right-4 top-4 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-line bg-canvas text-navy-900 transition hover:bg-surface"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-soft text-success shadow-md">
+              <CheckCircle2 className="h-8 w-8" />
+            </div>
+
+            <h2 className="mt-4 font-display text-lg font-extrabold text-navy-900">
+              Pengajuan Event Terkirim!
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              Event <strong className="font-bold text-navy-900">{ownedEvent.title}</strong> sudah
+              masuk ke antrean <strong className="font-bold text-navy-900">Moderasi Admin</strong>.
+              Setelah disetujui, event dan tiketnya akan otomatis tayang di katalog publik.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSubmitSuccessOpen(false)}
+                className="flex-1 shadow-sm"
+              >
+                Tetap di Halaman
+              </Button>
+              <ButtonLink href="/organizer/events" className="flex-1 shadow-md">
+                Lihat Daftar Event
+              </ButtonLink>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

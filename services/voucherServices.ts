@@ -65,6 +65,10 @@ export async function listPublicVouchers(): Promise<PublicVoucherItem[]> {
   return unwrap(await api.get<ApiResponse<PublicVoucherItem[]>>("/vouchers/public"));
 }
 
+export async function listMyUsedVoucherIds(): Promise<string[]> {
+  return unwrap(await api.get<ApiResponse<string[]>>("/vouchers/my-used"));
+}
+
 export async function getPricingConfig(): Promise<PricingConfig> {
   return unwrap(await api.get<ApiResponse<PricingConfig>>("/pricing-config"));
 }

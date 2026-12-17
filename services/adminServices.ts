@@ -176,6 +176,7 @@ export interface AdminPayoutRecord extends Omit<OrganizerPayout, "status"> {
   status: OrganizerPayout["status"] | "rejected";
   organizerName: string;
   bankName: string;
+  bankAccountNumber: string;
   accountName: string;
   rejectionReason?: string;
   reference?: string;
@@ -241,6 +242,7 @@ function toPayout(item: ApiPayout, organizerName = ""): AdminPayoutRecord {
     requestedAt: item.requested_at,
     paidAt: item.paid_at ?? undefined,
     bankName: item.bank_name,
+    bankAccountNumber: item.bank_account_number,
     accountName: item.account_name,
     rejectionReason: item.rejection_reason ?? undefined,
     reference: item.reference ?? undefined,
